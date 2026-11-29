@@ -13,7 +13,7 @@ const Cloud = (() => {
   let sb = null, user = null, profile = null;
   let status = 'off';            // off | syncing | pending | idle | offline | error | conflict
   let lastSync = 0, lastError = '', pushTimer = null, pushing = false, conflictRow = null;
-  let guild = [], guildAt = 0, guildMode = 'total', guildName = null;
+  let guild = [], guildAt = 0, guildMode = 'total', guildName = null, guildLeader = null, guildRow = false;
   try { guildName = localStorage.getItem('arise.guildName'); } catch { guildName = null; }
   try { guild = JSON.parse(localStorage.getItem(GUILD_CACHE) || '[]'); } catch { guild = []; }
 
@@ -186,7 +186,7 @@ const Cloud = (() => {
 
   /* ---------------- Gilde ---------------- */
   async function refreshGuild(force) {
-    if (!user || !profile || !profile.guild) { guild = []; guildName = null; return; }
+    if (!user || !profile || !profile.guild) { guild = []; guildName = null; guildLeader = null; guildRow = false; return; }
     if (!force && Date.now() - guildAt < 60000) return;
     if (!navigator.onLine) return;
     const { data, error } = await sb.from('profiles')
@@ -194,8 +194,8 @@ const Cloud = (() => {
       .eq('guild', profile.guild);
     if (error) return;
     guild = data; guildAt = Date.now();
-    const gn = await sb.from('guilds').select('name').eq('code', profile.guild).maybeSingle();
-    if (!gn.error) { guildName = gn.data ? gn.data.name : null; try { guildName ? localStorage.setItem('arise.guildName', guildName) : localStorage.removeItem('arise.guildName'); } catch { /* egal */ } }
+    const gn = await sb.from('guilds').select('name,created_by').eq('code', profile.guild).maybeSingle();
+    if (!gn.error) { guildRow = !!gn.data; guildName = gn.data ? gn.data.name : null; guildLeader = gn.data ? gn.data.created_by : null; try { guildName ? localStorage.setItem('arise.guildName', guildName) : localStorage.removeItem('arise.guildName'); } catch { /* egal */ } }
     try { localStorage.setItem(GUILD_CACHE, JSON.stringify(guild)); } catch { /* voll */ }
     if (tab === 'status' || tab === 'gilde') render();
   }
@@ -203,33 +203,40 @@ const Cloud = (() => {
   async function setGuild(code) {
     const { data, error } = await sb.from('profiles').update({ guild: code }).eq('id', user.id).select().single();
     if (error) throw error;
-    profile = data; guildAt = 0; guildName = null;
+    profile = data; guildAt = 0; guildName = null; guildLeader = null; guildRow = false;
     await refreshGuild(true);
   }
   const gTitle = () => guildName || 'Gilde ohne Namen';
+  const leaderGone = () => !!guildLeader && guild.length > 0 && !guild.some(g => g.id === guildLeader);
+  const canRename = () => !!user && (!guildRow || guildLeader === user.id || leaderGone());
+  const leaderName = () => { const g = guild.find(x => x.id === guildLeader); return g ? g.name : null; };
   async function saveGuildName(name) {
     name = String(name || '').trim().slice(0, 30);
     if (!name) return toast('Bitte einen Namen eingeben.', 'red');
-    const { data, error } = await sb.from('guilds').upsert({ code: profile.guild, name }).select('name').single();
-    if (error) return toast(errText(error), 'red');
-    guildName = data.name; try { localStorage.setItem('arise.guildName', guildName); } catch { /* egal */ }
+    if (!canRename()) return toast('Nur der Gildenführer darf den Namen ändern.', 'red');
+    const q = guildRow
+      ? sb.from('guilds').update({ name, created_by: user.id }).eq('code', profile.guild).select('name,created_by').single()
+      : sb.from('guilds').insert({ code: profile.guild, name, created_by: user.id }).select('name,created_by').single();
+    const { data, error } = await q;
+    if (error) return toast(/row-level|0 rows|PGRST116/i.test(error.message || '') ? 'Nur der Gildenführer darf den Namen ändern.' : errText(error), 'red');
+    guildRow = true; guildLeader = data.created_by; guildName = data.name; try { localStorage.setItem('arise.guildName', guildName); } catch { /* egal */ }
     log(`Gilde benannt: „${guildName}“`, 'gold'); toast(`Gilde heißt jetzt „${guildName}“`, 'gold');
     save(); render();
   }
   function namePrompt(title, val, cb) {
     openModal(`<div class="win-title">${esc(title)}</div>
       <input id="gnIn" class="input" maxlength="30" value="${esc(val || '')}" placeholder="z. B. Die Brüder">
-      <p class="sub center" style="font-size:13px">Alle Gildenmitglieder sehen den Namen und dürfen ihn ändern.</p>
+      <p class="sub center" style="font-size:13px">Alle Mitglieder sehen den Namen. Ändern darf ihn nur der Gildenführer.</p>
       <div class="row mt"><button class="btn ghost grow" data-a="close">Abbrechen</button><button class="btn gold grow" data-a="gnOk">Speichern</button></div>`);
     namePrompt.cb = cb; setTimeout(() => { const i = $('#gnIn'); if (i) { i.focus(); i.select(); } }, 60);
   }
   A.gnOk = () => { const v = ($('#gnIn') || {}).value; const cb = namePrompt.cb; modalOnClose = null; closeModal(); cb(v); };
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'gnIn') A.gnOk(); });
-  A.guildRename = () => namePrompt('GILDE BENENNEN', guildName || '', saveGuildName);
+  A.guildRename = () => canRename() ? namePrompt(leaderGone() ? 'FÜHRUNG ÜBERNEHMEN & BENENNEN' : 'GILDE BENENNEN', guildName || '', saveGuildName) : toast(`Nur der Gildenführer${leaderName() ? ` (${leaderName()})` : ''} darf den Namen ändern.`);
 
   A.guildCreate = async () => {
     let code = 'ARISE-'; for (let i = 0; i < 6; i++) code += GUILD_CHARS[Math.floor(Math.random() * GUILD_CHARS.length)];
-    try { await setGuild(code); log(`Gilde gegründet (${code}).`, 'gold'); save(); afterGuildChange(); namePrompt('WIE HEISST EURE GILDE?', 'Die Brüder', saveGuildName); }
+    try { await setGuild(code); const ins = await sb.from('guilds').insert({ code, name: 'Gilde', created_by: user.id }).select('name,created_by').single(); if (!ins.error) { guildRow = true; guildLeader = user.id; guildName = ins.data.name; } log(`Gilde gegründet (${code}) – du bist Gildenführer.`, 'gold'); save(); afterGuildChange(); namePrompt('WIE HEISST EURE GILDE?', 'Die Brüder', saveGuildName); }
     catch (e) { toast(errText(e), 'red'); }
   };
   A.guildJoin = async ({ src } = {}) => {
@@ -324,8 +331,8 @@ const Cloud = (() => {
     return `<section class="sys-window">
       <div class="win-title">⚔️ GILDE</div>
       <div class="row between" style="margin-bottom:6px">
-        <div style="min-width:0"><div class="gtitle" data-a="guildRename">${esc(gTitle())} <span class="gedit">✎</span></div>
-          <div class="sub" style="font-size:13px"><span class="orb" style="font-size:11px;color:var(--gold)">${esc(profile.guild)}</span> · ${list.length} Mitglied${list.length === 1 ? '' : 'er'}</div></div>
+        <div style="min-width:0"><div class="gtitle" data-a="guildRename">${esc(gTitle())}${canRename() ? ' <span class="gedit">✎</span>' : ''}</div>
+          <div class="sub" style="font-size:13px"><span class="orb" style="font-size:11px;color:var(--gold)">${esc(profile.guild)}</span> · ${list.length} Mitglied${list.length === 1 ? '' : 'er'}${leaderName() ? ` · 👑 ${esc(leaderName())}` : ''}</div></div>
         <div class="seg" style="width:170px"><button class="${guildMode === 'total' ? 'on' : ''}" data-a="guildMode" data-v="total">Gesamt</button><button class="${guildMode === 'week' ? 'on' : ''}" data-a="guildMode" data-v="week">Woche</button></div>
       </div>
       ${podium}
@@ -336,7 +343,7 @@ const Cloud = (() => {
         <span class="gpos ${i === 0 ? 'first' : ''}">${i === 0 ? '👑' : i + 1}</span>
         ${avatarHtml(gAv(g), g.name, 56)}
         <div class="grow" style="min-width:0">
-          <div class="gname">${esc(g.name)}${g.id === user.id ? ' <span class="sub" style="font-size:12px">(du)</span>' : ''}${g.penalty ? ' <span class="pen">⚠ Strafzone</span>' : ''}</div>
+          <div class="gname">${esc(g.name)}${g.id === user.id ? ' <span class="sub" style="font-size:12px">(du)</span>' : ''}${g.id === guildLeader ? ' <span class="lead">👑 Führer</span>' : ''}${g.penalty ? ' <span class="pen">⚠ Strafzone</span>' : ''}</div>
           ${g.motto ? `<div class="sub mmotto">„${esc(g.motto)}“</div>` : (g.title ? `<div class="sub mmotto">${esc(g.title)}</div>` : '')}
           <div class="mchips"><span class="rank-badge rank-${esc(g.rank)}" style="width:20px;height:20px;font-size:11px">${esc(g.rank)}</span><span>LV ${g.level}</span>${g.streak ? `<span>🔥 ${g.streak}</span>` : ''}<span class="sub">aktiv ${ago(new Date(g.updated_at).getTime())}</span></div>
         </div>
@@ -401,7 +408,7 @@ const Cloud = (() => {
         <div class="kv" style="margin:6px 0"><b>E-MAIL</b><span>${esc(user.email)}</span><b>SYNC</b><span class="cloud-chip" data-st="${status}">${chipText()}</span></div>
         ${lastError && status === 'error' ? `<p class="warn" style="text-align:left">${esc(lastError)}</p>` : ''}
         <h3 class="mt" style="font-size:13px;color:var(--cyan)">⚔️ GILDE</h3>
-        ${profile && profile.guild ? `<p style="margin:6px 0"><b>${esc(gTitle())}</b> <a href="#" data-a="guildRename" style="color:var(--cyan)">✎ umbenennen</a><br>Code: <b class="orb" style="color:var(--gold);font-size:14px">${esc(profile.guild)}</b></p>
+        ${profile && profile.guild ? `<p style="margin:6px 0"><b>${esc(gTitle())}</b> ${canRename() ? '<a href="#" data-a="guildRename" style="color:var(--cyan)">✎ umbenennen</a>' : (leaderName() ? `<span class="sub">· 👑 ${esc(leaderName())}</span>` : '')}<br>Code: <b class="orb" style="color:var(--gold);font-size:14px">${esc(profile.guild)}</b></p>
           <div class="row"><button class="btn sm gold grow" data-a="guildShare">📨 Einladen</button><button class="btn sm ghost grow" data-a="guildLeave">Verlassen</button></div>`
         : `<p class="sub" style="margin:4px 0 8px">Gründe eine Gilde und schick den Code an deine Brüder, oder tritt mit ihrem Code bei.</p>
           <button class="btn gold block" data-a="guildCreate">⚔️ Neue Gilde gründen</button>

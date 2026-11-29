@@ -115,3 +115,15 @@ create policy "gilde_umbenennen" on public.guilds for update to authenticated us
 drop trigger if exists guilds_touch on public.guilds;
 create trigger guilds_touch before insert or update on public.guilds
   for each row execute function public.touch_updated_at();
+
+-- ---------- Nur der Gildenführer (Gründer) darf umbenennen ----------
+-- Hat der Führer die Gilde verlassen, darf ein Mitglied die Führung übernehmen (created_by = sich selbst).
+drop policy if exists "gilde_anlegen"    on public.guilds;
+drop policy if exists "gilde_umbenennen" on public.guilds;
+create policy "gilde_anlegen" on public.guilds for insert to authenticated
+  with check (code = public.my_guild() and created_by = auth.uid());
+create policy "gilde_umbenennen" on public.guilds for update to authenticated
+  using (code = public.my_guild() and (
+    created_by = auth.uid()
+    or not exists (select 1 from public.profiles p where p.id = guilds.created_by and p.guild = guilds.code)))
+  with check (code = public.my_guild() and created_by = auth.uid());

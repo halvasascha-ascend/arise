@@ -254,3 +254,5 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .gtitle{font-family:'Orbitron';font-weight:700;font-size:18px;color:#fff;letter-spacing:.04em;cursor:pointer;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .gedit{font-size:14px;color:var(--cyan);margin-left:4px}
 .gmini-name{color:var(--gold);font-size:13px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.lead{font-size:12px;color:var(--gold);font-weight:700;margin-left:2px}

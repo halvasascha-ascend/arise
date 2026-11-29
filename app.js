@@ -26,7 +26,7 @@ const deDate = k => parseDk(k).toLocaleDateString('de-DE', { weekday: 'short', d
 /* ---------------- State ---------------- */
 function defaultState() {
   return {
-    v: 1,
+    v: 1, xpCurve: 2,
     player: { name: '', level: 1, xp: 0, totalXp: 0, points: 0, title: '', stats: { str: 10, agi: 10, end: 10, vit: 10, int: 10 } },
     settings: { kcal: 2500, protein: 150, carbs: 280, fat: 80, weight: 80, penaltyXp: 50, waterGoal: 2.5, macroMode: 'g', pct: { p: 30, c: 45, f: 25 }, quests: JSON.parse(JSON.stringify(DEFAULT_QUESTS)) },
     lastBackup: null,
@@ -45,6 +45,10 @@ function load() {
 }
 // Ältere Datenstände anheben: manuelle Wasser-Quest → Wasser-Tracker
 function migrate(s) {
+  if (s.xpCurve !== 2 && s.player) {
+    const r = levelFromTotal(s.player.totalXp || 0);
+    s.player.level = r.level; s.player.xp = r.xp; s.xpCurve = 2;
+  }
   for (const q of s.settings.quests) {
     if (!q.auto && norm(q.name) === 'wasser' && /^l/i.test(q.unit || '')) {
       q.auto = 'water'; if (q.target) s.settings.waterGoal = q.target;
@@ -63,13 +67,27 @@ function day(k = today()) { return S.days[k] || (S.days[k] = { q: {}, food: [], 
 function log(msg, cls = '') { S.log.unshift({ t: Date.now(), msg, cls }); if (S.log.length > 400) S.log.length = 400; }
 
 /* ---------------- XP, Level, Rang ---------------- */
-const xpNeed = l => Math.round(60 * Math.pow(l, 1.5) + 40);
-const rankOf = l => l >= 70 ? 'S' : l >= 50 ? 'A' : l >= 35 ? 'B' : l >= 20 ? 'C' : l >= 10 ? 'D' : 'E';
+// XP-System: höchstens DAILY_XP_CAP pro Tag. Level 1→70 braucht genau 5 Jahre × 365 Tage × 600 XP = 1.095.000 XP.
+// Linear steigende Kosten pro Level (300 XP für Level 1, +458 XP je Level). Jeder Rang dauert bei vollem Einsatz ~1 Jahr.
+const DAILY_XP_CAP = 600;
+const xpNeed = l => Math.round(300 + 457.93 * (l - 1));
+const RANK_LEVELS = { D: 32, C: 45, B: 54, A: 63, S: 70 };
+const rankOf = l => l >= 70 ? 'S' : l >= 63 ? 'A' : l >= 54 ? 'B' : l >= 45 ? 'C' : l >= 32 ? 'D' : 'E';
+// Level und XP aus der Gesamt-XP neu bestimmen (für die Umstellung der Kurve)
+function levelFromTotal(total) { let l = 1, rest = Math.max(0, Math.round(total)); while (l < 100 && rest >= xpNeed(l)) { rest -= xpNeed(l); l++; } return { level: l, xp: rest }; }
+const xpToday = () => (S.xpGain && S.xpGain[today()]) || 0;
 
 function gainXP(n, reason, opts = {}) {
   const halved = S.penalty && !opts.noPenalty;
   if (halved) n = Math.round(n / 2);
   if (n <= 0) return 0;
+  // Tageslimit
+  S.xpGain = S.xpGain || {};
+  const room = DAILY_XP_CAP - xpToday();
+  if (room <= 0) { log(`Tageslimit erreicht – keine XP für: ${reason}`, ''); toast(`Tageslimit (${DAILY_XP_CAP} XP) erreicht – morgen geht's weiter`); return 0; }
+  const capped = n > room; if (capped) n = room;
+  S.xpGain[today()] = xpToday() + n;
+  if (capped) setTimeout(() => toast(`Tageslimit von ${DAILY_XP_CAP} XP erreicht`, 'gold'), 400);
   const P = S.player;
   P.xp += n; P.totalXp += n;
   S.xpDays = S.xpDays || {}; S.xpDays[today()] = (S.xpDays[today()] || 0) + n;
@@ -267,6 +285,7 @@ function vStatus() {
     <div class="row between mt"><span>Kalorien</span><span>${fmt(t.kcal)} / ${S.settings.kcal} kcal</span></div>${bar(t.kcal, S.settings.kcal)}
     <div class="row between mt"><span>Protein</span><span>${fmt(t.p)} / ${S.settings.protein} g</span></div>${bar(t.p, S.settings.protein, 'gold')}
     <div class="row between mt"><span>Wasser</span><span>${fmt((day().water || 0) / 1000, 2)} / ${fmt(S.settings.waterGoal, 2)} L</span></div>${bar((day().water || 0) / 1000, S.settings.waterGoal)}
+    <div class="row between mt"><span>XP heute</span><span class="orb">${xpToday()} / ${DAILY_XP_CAP}</span></div>${bar(xpToday(), DAILY_XP_CAP, 'gold')}
     <div class="row between mt"><span>Dungeons (7 Tage)</span><span class="orb">${wk}</span></div>
   </section>
 
