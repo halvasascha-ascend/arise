@@ -225,7 +225,7 @@ const Cloud = (() => {
   }
   function namePrompt(title, val, cb) {
     openModal(`<div class="win-title">${esc(title)}</div>
-      <input id="gnIn" class="input" maxlength="30" value="${esc(val || '')}" placeholder="z. B. Die Brüder">
+      <input id="gnIn" class="input" maxlength="30" value="${esc(val || '')}" placeholder="z. B. Die Schattenjäger">
       <p class="sub center" style="font-size:13px">Alle Mitglieder sehen den Namen. Ändern darf ihn nur der Gildenführer.</p>
       <div class="row mt"><button class="btn ghost grow" data-a="close">Abbrechen</button><button class="btn gold grow" data-a="gnOk">Speichern</button></div>`);
     namePrompt.cb = cb; setTimeout(() => { const i = $('#gnIn'); if (i) { i.focus(); i.select(); } }, 60);
@@ -236,7 +236,7 @@ const Cloud = (() => {
 
   A.guildCreate = async () => {
     let code = 'ARISE-'; for (let i = 0; i < 6; i++) code += GUILD_CHARS[Math.floor(Math.random() * GUILD_CHARS.length)];
-    try { await setGuild(code); const ins = await sb.from('guilds').insert({ code, name: 'Gilde', created_by: user.id }).select('name,created_by').single(); if (!ins.error) { guildRow = true; guildLeader = user.id; guildName = ins.data.name; } log(`Gilde gegründet (${code}) – du bist Gildenführer.`, 'gold'); save(); afterGuildChange(); namePrompt('WIE HEISST EURE GILDE?', 'Die Brüder', saveGuildName); }
+    try { await setGuild(code); const ins = await sb.from('guilds').insert({ code, name: 'Gilde', created_by: user.id }).select('name,created_by').single(); if (!ins.error) { guildRow = true; guildLeader = user.id; guildName = ins.data.name; } log(`Gilde gegründet (${code}) – du bist Gildenführer.`, 'gold'); save(); afterGuildChange(); namePrompt('WIE HEISST EURE GILDE?', 'Die Schattenjäger', saveGuildName); }
     catch (e) { toast(errText(e), 'red'); }
   };
   A.guildJoin = async ({ src } = {}) => {
@@ -304,7 +304,7 @@ const Cloud = (() => {
     if (!user) return `<section class="sys-window center">
       <div class="win-title">⚔️ GILDE</div>
       <div style="font-size:54px;margin:4px 0 8px">⚔️</div>
-      <p style="font-size:18px;font-weight:700;margin:0 0 6px">Tritt mit deinen Brüdern gegeneinander an</p>
+      <p style="font-size:18px;font-weight:700;margin:0 0 6px">Tritt mit deinen Mitstreitern gegeneinander an</p>
       <p class="sub">In der Gilde seht ihr euch gegenseitig mit Profilbild, Level, Rang, Serie und XP – gesamt und pro Woche.</p>
       <div class="row mt"><button class="btn primary grow" data-a="authOpen" data-v="signup">Konto erstellen</button><button class="btn grow" data-a="authOpen" data-v="login">Anmelden</button></div>
     </section>`;
@@ -313,7 +313,7 @@ const Cloud = (() => {
       <p class="center" style="font-size:17px;font-weight:700;margin:0 0 4px">Noch in keiner Gilde</p>
       <p class="sub center">Einer gründet die Gilde und schickt den Code in die WhatsApp-Gruppe, alle anderen treten mit dem Code bei.</p>
       <button class="btn gold block" data-a="guildCreate">⚔️ Neue Gilde gründen</button>
-      <label class="lbl">Code eines Bruders</label>
+      <label class="lbl">Code eines Mitstreiters</label>
       <div class="row"><input id="guildCode2" class="input grow" placeholder="z. B. ARISE-7KQ2XM" autocapitalize="characters"><button class="btn" data-a="guildJoin" data-src="guildCode2">Beitreten</button></div>
     </section>`;
     const list = ranked();
@@ -349,7 +349,7 @@ const Cloud = (() => {
         </div>
         <div class="gxp">${fmt(valOf(g))}<small>XP</small></div>
       </div>`).join('') || '<p class="empty">Lade Gilde…</p>'}
-      <div class="row mt"><button class="btn sm gold grow" data-a="guildShare">📨 Brüder einladen</button><button class="btn sm ghost" data-a="guildRefresh">⟳ Aktualisieren</button></div>
+      <div class="row mt"><button class="btn sm gold grow" data-a="guildShare">📨 Mitstreiter einladen</button><button class="btn sm ghost" data-a="guildRefresh">⟳ Aktualisieren</button></div>
     </section>`;
   }
   A.member = ({ id }) => {
@@ -394,7 +394,7 @@ const Cloud = (() => {
           <div class="orb" style="font-size:11px;margin-top:3px">LV ${g.level}</div></div>
         <div class="gxp">${fmt(val(g))}<small>XP</small></div>
       </div>`).join('') || '<p class="empty">Lade Gilde…</p>'}
-      <div class="row mt"><button class="btn sm ghost grow" data-a="guildShare">📨 Brüder einladen</button><button class="btn sm ghost" data-a="guildRefresh">⟳</button></div>
+      <div class="row mt"><button class="btn sm ghost grow" data-a="guildShare">📨 Mitstreiter einladen</button><button class="btn sm ghost" data-a="guildRefresh">⟳</button></div>
     </section>`;
   }
 
@@ -402,7 +402,7 @@ const Cloud = (() => {
     const P = S.player, pr = S.profile || {};
     const acc = !configured() ? '<p class="sub center">Cloud ist noch nicht eingerichtet.</p>'
       : !user ? `<h3 class="mt" style="font-size:13px;color:var(--cyan)">☁ KONTO</h3>
-        <p class="sub" style="margin-top:4px">Mit einem Konto wird dein Spielstand automatisch online gesichert, du kannst auf mehreren Geräten spielen und mit deinen Brüdern in einer <b>Gilde</b> um den ersten Platz kämpfen.</p>
+        <p class="sub" style="margin-top:4px">Mit einem Konto wird dein Spielstand automatisch online gesichert, du kannst auf mehreren Geräten spielen und mit deinen Mitstreitern in einer <b>Gilde</b> um den ersten Platz kämpfen.</p>
         <div class="row"><button class="btn primary grow" data-a="authOpen" data-v="signup">Konto erstellen</button><button class="btn grow" data-a="authOpen" data-v="login">Anmelden</button></div>`
       : `<h3 class="mt" style="font-size:13px;color:var(--cyan)">☁ KONTO</h3>
         <div class="kv" style="margin:6px 0"><b>E-MAIL</b><span>${esc(user.email)}</span><b>SYNC</b><span class="cloud-chip" data-st="${status}">${chipText()}</span></div>
@@ -410,7 +410,7 @@ const Cloud = (() => {
         <h3 class="mt" style="font-size:13px;color:var(--cyan)">⚔️ GILDE</h3>
         ${profile && profile.guild ? `<p style="margin:6px 0"><b>${esc(gTitle())}</b> ${canRename() ? '<a href="#" data-a="guildRename" style="color:var(--cyan)">✎ umbenennen</a>' : (leaderName() ? `<span class="sub">· 👑 ${esc(leaderName())}</span>` : '')}<br>Code: <b class="orb" style="color:var(--gold);font-size:14px">${esc(profile.guild)}</b></p>
           <div class="row"><button class="btn sm gold grow" data-a="guildShare">📨 Einladen</button><button class="btn sm ghost grow" data-a="guildLeave">Verlassen</button></div>`
-        : `<p class="sub" style="margin:4px 0 8px">Gründe eine Gilde und schick den Code an deine Brüder, oder tritt mit ihrem Code bei.</p>
+        : `<p class="sub" style="margin:4px 0 8px">Gründe eine Gilde und schick den Code an deine Mitstreiter, oder tritt mit ihrem Code bei.</p>
           <button class="btn gold block" data-a="guildCreate">⚔️ Neue Gilde gründen</button>
           <div class="row mt"><input id="guildCode" class="input grow" placeholder="Code, z. B. ARISE-7KQ2XM" autocapitalize="characters"><button class="btn" data-a="guildJoin">Beitreten</button></div>`}
         <div class="row mt"><button class="btn sm ghost grow" data-a="syncNow">⟳ Jetzt synchronisieren</button><button class="btn sm red grow" data-a="signOut">Abmelden</button></div>`;
