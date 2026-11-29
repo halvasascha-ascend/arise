@@ -422,3 +422,5 @@ const Cloud = (() => {
 // Start (cloud.js wird nach app.js geladen)
 Cloud.init();
 render();
+// Begrüßung wurde vor dem Cloud-Modul geöffnet → neu anzeigen, damit "Ich habe schon ein Konto" erscheint
+if (!S.player.name && document.getElementById('introName')) intro();
