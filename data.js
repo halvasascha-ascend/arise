@@ -51,7 +51,7 @@ const DEFAULT_QUESTS = [
   {id:'q2',name:'Sit-ups',target:50,unit:'Wdh.',step:10},
   {id:'q3',name:'Kniebeugen',target:50,unit:'Wdh.',step:10},
   {id:'q4',name:'Schritte',target:8000,unit:'Schritte',step:1000},
-  {id:'q5',name:'Wasser',target:2.5,unit:'L',step:0.25},
+  {id:'q5',name:'Wasser',target:0,unit:'L',auto:'water'},
   {id:'qp',name:'Proteinziel',target:0,unit:'g',auto:'protein'}
 ];
 

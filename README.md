@@ -1,4 +1,4 @@
-# ASCEND – Fitness & Ernährungs-System
+# ARISE · RealLife Leveling
 
 Gamifizierte PWA für Training und Ernährung im Stil eines Dark-Fantasy-„Systems“.
 Alle Daten bleiben lokal auf dem Gerät (localStorage), Backup per Export/Import.
@@ -12,6 +12,7 @@ Alle Daten bleiben lokal auf dem Gerät (localStorage), Backup per Export/Import
 | **Dungeons** | Gym / Bodyweight / Cardio / Sport (Fußball, Krav Maga …). XP aus Dauer × Intensität + Volumen/Wiederholungen/Distanz |
 | **Bosse** | Neuer persönlicher Rekord (e1RM bzw. max. Wiederholungen) = +40 XP |
 | **Versorgung** | Proteinziel → Quest, Kalorienziel ±10 % → +20 XP am Folgetag |
+| **Wasser** | Tracker mit Schnell-Buttons, Tagesziel → automatische Wasser-Quest |
 | **Ränge** | E (1–9) · D (10) · C (20) · B (35) · A (50) · S (70) |
 | **Attribute** | Wachsen automatisch + 3 Punkte pro Level-Up |
 
@@ -21,6 +22,11 @@ Bodyweight-Übungen mit gleichem Namen wie eine Quest (z. B. „Liegestütze“)
 - ~60 Grundnahrungsmittel offline eingebaut
 - Open Food Facts: Suche (search.openfoodfacts.org) + Barcode (Scan-Button in Chrome/Android oder Barcode ins Suchfeld tippen)
 - Eigene Lebensmittel (pro 100 g oder pro Portion) und Mahlzeiten-Favoriten
+- Ernährungsziele frei einstellbar: Makros in Gramm oder % der Kalorien, Vorlagen, Protein pro kg
+
+## Backup
+Status → 💾 Backup: als Datei speichern, teilen (Drive/iCloud/Mail) oder eine Backup-Datei importieren.
+Vor jedem Import wird automatisch eine Sicherheitskopie angelegt (rückgängig machbar).
 
 ## Lokal starten
 ```

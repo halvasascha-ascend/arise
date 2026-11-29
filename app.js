@@ -1,6 +1,6 @@
 'use strict';
 /* ============================================================
-   ASCEND – Fitness & Ernährungs-System (PWA, Daten lokal)
+   ARISE · RealLife Leveling (PWA, Daten lokal)
    ============================================================ */
 const KEY = 'ascend.v1';
 const $ = s => document.querySelector(s);
@@ -20,7 +20,8 @@ function defaultState() {
   return {
     v: 1,
     player: { name: '', level: 1, xp: 0, totalXp: 0, points: 0, title: '', stats: { str: 10, agi: 10, end: 10, vit: 10, int: 10 } },
-    settings: { kcal: 2500, protein: 150, carbs: 280, fat: 80, weight: 80, penaltyXp: 50, quests: JSON.parse(JSON.stringify(DEFAULT_QUESTS)) },
+    settings: { kcal: 2500, protein: 150, carbs: 280, fat: 80, weight: 80, penaltyXp: 50, waterGoal: 2.5, macroMode: 'g', pct: { p: 30, c: 45, f: 25 }, quests: JSON.parse(JSON.stringify(DEFAULT_QUESTS)) },
+    lastBackup: null,
     days: {}, workouts: [], prs: {}, foods: [], meals: [], recent: [],
     penalty: null, draft: null,
     stats: { streak: 0, bestStreak: 0, bosses: 0, penaltiesCleared: 0, proteinDays: 0, questDays: 0 },
@@ -30,9 +31,19 @@ function defaultState() {
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && s.v) { const d = defaultState(); return { ...d, ...s, stats: { ...d.stats, ...s.stats }, settings: { ...d.settings, ...s.settings } }; }
+    if (s && s.v) { const d = defaultState(); return migrate({ ...d, ...s, stats: { ...d.stats, ...s.stats }, settings: { ...d.settings, ...s.settings } }); }
   } catch (e) { /* leer */ }
   return defaultState();
+}
+// Ältere Datenstände anheben: manuelle Wasser-Quest → Wasser-Tracker
+function migrate(s) {
+  for (const q of s.settings.quests) {
+    if (!q.auto && norm(q.name) === 'wasser' && /^l/i.test(q.unit || '')) {
+      q.auto = 'water'; if (q.target) s.settings.waterGoal = q.target;
+      for (const d of Object.values(s.days)) if (d.water == null && d.q[q.id]) d.water = Math.round(d.q[q.id] * 1000);
+    }
+  }
+  return s;
 }
 let S = load();
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Speichern fehlgeschlagen', 'red'); } }
@@ -82,9 +93,12 @@ function checkAchievements() {
 }
 
 /* ---------------- Quests ---------------- */
-function questList() { return S.settings.quests.map(q => q.auto === 'protein' ? { ...q, target: S.settings.protein } : q); }
+function questList() {
+  return S.settings.quests.map(q => q.auto === 'protein' ? { ...q, target: S.settings.protein } : q.auto === 'water' ? { ...q, target: S.settings.waterGoal } : q);
+}
 function questProg(q, k = today()) {
   if (q.auto === 'protein') return dayTotals(k).p;
+  if (q.auto === 'water') return (S.days[k]?.water || 0) / 1000;
   return S.days[k]?.q[q.id] || 0;
 }
 function evaluateQuests() {
@@ -208,7 +222,7 @@ function vStatus() {
   const statRow = k => `<div class="stat"><span class="name">${STAT_NAMES[k]}</span><span class="row"><span class="val">${Math.floor(st[k])}</span>${P.points ? `<button class="plus" data-a="stat" data-k="${k}">+</button>` : ''}</span></div>`;
   const unlocked = ACHIEVEMENTS.filter(a => S.achievements[a.id]);
   const locked = ACHIEVEMENTS.filter(a => !S.achievements[a.id]);
-  return `
+  return backupReminder() + `
   <section class="sys-window">
     <div class="win-title">STATUS</div>
     <div class="player-head">
@@ -237,6 +251,7 @@ function vStatus() {
     <div class="row between"><span>Tägliche Quests</span><span class="orb">${qDone}/${qs.length}</span></div>${bar(qDone, qs.length, 'green')}
     <div class="row between mt"><span>Kalorien</span><span>${fmt(t.kcal)} / ${S.settings.kcal} kcal</span></div>${bar(t.kcal, S.settings.kcal)}
     <div class="row between mt"><span>Protein</span><span>${fmt(t.p)} / ${S.settings.protein} g</span></div>${bar(t.p, S.settings.protein, 'gold')}
+    <div class="row between mt"><span>Wasser</span><span>${fmt((day().water || 0) / 1000, 2)} / ${fmt(S.settings.waterGoal, 2)} L</span></div>${bar((day().water || 0) / 1000, S.settings.waterGoal)}
     <div class="row between mt"><span>Dungeons (7 Tage)</span><span class="orb">${wk}</span></div>
   </section>
 
@@ -250,7 +265,19 @@ function vStatus() {
     </details>
   </section>
 
-  <button class="btn ghost block" data-a="settings">⚙ System-Einstellungen</button>`;
+  <div class="row">
+    <button class="btn ghost grow" data-a="settings">⚙ Einstellungen</button>
+    <button class="btn grow" data-a="backup">💾 Backup</button>
+  </div>`;
+}
+function backupReminder() {
+  const hasData = S.workouts.length || Object.keys(S.days).length > 2;
+  if (!hasData) return '';
+  const days = S.lastBackup ? Math.floor((Date.now() - S.lastBackup) / 864e5) : null;
+  if (days !== null && days < 7) return '';
+  return `<div class="sys-window" data-a="backup" style="cursor:pointer;padding:10px 14px;border-color:var(--gold)">
+    <span style="color:var(--gold);font-weight:700">💾 ${days === null ? 'Noch kein Backup erstellt' : `Letztes Backup vor ${days} Tagen`}</span>
+    <span class="sub"> – jetzt sichern ›</span></div>`;
 }
 A.stat = ({ k }) => { if (S.player.points < 1) return; S.player.points--; S.player.stats[k] += 1; save(); render(); };
 A.setTitle = ({ t }) => { S.player.title = t; save(); render(); toast(`Titel ausgerüstet: ${t}`); };
@@ -286,7 +313,12 @@ function vQuests() {
         <span class="qname">${done ? '✔ ' : ''}${esc(q.name)}</span>
         <span class="qprog">${fmt(p, 2)} / ${fmt(q.target, 2)} ${esc(q.unit)}</span>
         ${bar(p, q.target, done ? 'green' : '')}
-        ${q.auto ? '<div class="qbtns sub">Wird automatisch aus „Versorgung“ berechnet.</div>' : `
+        ${q.auto === 'water' ? `<div class="qbtns">
+          <button class="btn sm ghost" data-a="water" data-v="-250">−0,25</button>
+          <button class="btn sm" data-a="water" data-v="250">+0,25 L</button>
+          <button class="btn sm" data-a="water" data-v="500">+0,5 L</button>
+          <button class="btn sm ghost" data-a="waterCustom">Eingabe…</button></div>`
+        : q.auto ? '<div class="qbtns sub">Wird automatisch aus „Versorgung“ berechnet.</div>' : `
         <div class="qbtns">
           <button class="btn sm ghost" data-a="qAdd" data-id="${q.id}" data-v="${-q.step}">−${fmt(q.step, 2)}</button>
           <button class="btn sm" data-a="qAdd" data-id="${q.id}" data-v="${q.step}">+${fmt(q.step, 2)}</button>
@@ -548,8 +580,11 @@ function vFood() {
     <div class="row mt">
       <button class="btn primary grow" data-a="pickFood" data-mode="log">+ Lebensmittel</button>
       ${'BarcodeDetector' in window ? '<button class="btn" data-a="scan">▦ Scan</button>' : ''}
+      <button class="btn ghost" data-a="goals" title="Ziele anpassen">🎯 Ziele</button>
     </div>
   </section>
+
+  ${waterHtml(d)}
 
   <section class="sys-window">
     <div class="win-title">MAHLZEITEN</div>
@@ -577,6 +612,96 @@ function vFood() {
     <button class="btn block mt" data-a="newFood">+ Eigenes Lebensmittel</button>
   </section>`;
 }
+/* --- Wasser --- */
+function waterHtml(d) {
+  const w = (d.water || 0) / 1000, wg = S.settings.waterGoal || 2.5;
+  const n = Math.min(16, Math.ceil(wg / 0.25)), filled = Math.floor(w / 0.25 + 1e-9);
+  return `<section class="sys-window">
+    <div class="win-title">WASSER</div>
+    <div class="row between"><span class="orb" style="font-size:22px;color:var(--cyan)">${fmt(w, 2)} L</span>
+      <span class="sub">Ziel ${fmt(wg, 2)} L · ${Math.round(w / wg * 100) || 0} %${w >= wg ? ' ✔' : ''}</span></div>
+    <div class="glasses">${Array.from({ length: n }, (_, i) => `<span class="${i < filled ? 'on' : ''}">💧</span>`).join('')}</div>
+    <div class="grid4 mt water-btns">${[250, 330, 500, 750].map(ml => `<button class="btn" data-a="water" data-v="${ml}" data-k="${foodDate}">+${ml} ml</button>`).join('')}</div>
+    <div class="row mt"><button class="btn sm ghost grow" data-a="water" data-v="-250" data-k="${foodDate}">−250 ml</button>
+      <button class="btn sm ghost grow" data-a="waterCustom" data-k="${foodDate}">Andere Menge…</button></div>
+  </section>`;
+}
+function waterAdd(ml, k = today()) {
+  const d = day(k); d.water = Math.max(0, Math.round((d.water || 0) + ml));
+  if (ml > 0) toast(`+${fmt(ml)} ml Wasser · ${fmt(d.water / 1000, 2)} / ${fmt(S.settings.waterGoal, 2)} L`);
+  evaluateQuests(); save(); render();
+}
+A.water = ({ v, k }) => waterAdd(num(v), k || today());
+A.waterCustom = ({ k }) => numberPrompt('Wasser hinzufügen (ml)', v => waterAdd(v, k || today()));
+
+/* --- Ernährungsziele --- */
+const MACRO_PRESETS = [['Ausgewogen', 30, 40, 30], ['Muskelaufbau', 30, 45, 25], ['Definition', 40, 35, 25], ['Low Carb', 35, 20, 45], ['Ausdauer', 20, 60, 20]];
+function applyPct() {
+  const s = S.settings; if (s.macroMode !== 'pct') return;
+  s.protein = Math.round(s.kcal * s.pct.p / 400); s.carbs = Math.round(s.kcal * s.pct.c / 400); s.fat = Math.round(s.kcal * s.pct.f / 900);
+}
+function goalSummary() {
+  const s = S.settings;
+  if (s.macroMode === 'pct') {
+    const sum = s.pct.p + s.pct.c + s.pct.f;
+    return `= <b>${s.protein} g</b> Protein · <b>${s.carbs} g</b> Kohlenh. · <b>${s.fat} g</b> Fett` +
+      (sum !== 100 ? `<br><span style="color:var(--red)">Summe ist ${sum} % – sollte 100 % sein</span>` : '');
+  }
+  const k = s.protein * 4 + s.carbs * 4 + s.fat * 9, pc = x => k ? Math.round(x / k * 100) : 0;
+  return `Makros ergeben <b>${fmt(k)} kcal</b> · P ${pc(s.protein * 4)} % / K ${pc(s.carbs * 4)} % / F ${pc(s.fat * 9)} %` +
+    (Math.abs(k - s.kcal) > s.kcal * .05 ? `<br><span style="color:var(--gold)">Weicht vom Kalorienziel (${fmt(s.kcal)} kcal) ab</span>` : '');
+}
+A.goals = () => {
+  const s = S.settings, pct = s.macroMode === 'pct';
+  const MN = { p: 'Protein', c: 'Kohlenh.', f: 'Fett' };
+  openModal(`<div class="win-title">🎯 ERNÄHRUNGSZIELE</div>
+    <div class="grid2">
+      <div><label class="lbl">Kalorien (kcal/Tag)</label><input class="input" inputmode="numeric" data-g="kcal" value="${s.kcal}"></div>
+      <div><label class="lbl">Körpergewicht (kg)</label><input class="input" inputmode="decimal" data-g="weight" value="${s.weight}"></div>
+    </div>
+    <label class="lbl">Makros angeben in</label>
+    <div class="seg"><button class="${!pct ? 'on' : ''}" data-a="gMode" data-v="g">Gramm</button><button class="${pct ? 'on' : ''}" data-a="gMode" data-v="pct">Prozent der Kalorien</button></div>
+    <div class="grid3">${pct
+      ? ['p', 'c', 'f'].map(k => `<div><label class="lbl">${MN[k]} (%)</label><input class="input" inputmode="numeric" data-g="pct.${k}" value="${s.pct[k]}"></div>`).join('')
+      : [['protein', 'p'], ['carbs', 'c'], ['fat', 'f']].map(([k, m]) => `<div><label class="lbl">${MN[m]} (g)</label><input class="input" inputmode="numeric" data-g="${k}" value="${s[k]}"></div>`).join('')}</div>
+    <p id="gSum" class="center sub" style="margin:10px 0">${goalSummary()}</p>
+    <div class="row wrap">
+      ${pct ? '' : '<button class="btn sm ghost" data-a="gKcal">kcal aus Makros übernehmen</button>'}
+      <button class="btn sm ghost" data-a="gProtein" data-v="1.6">Protein 1,6 g/kg</button>
+      <button class="btn sm ghost" data-a="gProtein" data-v="2">Protein 2 g/kg</button>
+    </div>
+    <label class="lbl">Vorlagen · Verteilung Protein / Kohlenh. / Fett</label>
+    <div class="chips">${MACRO_PRESETS.map(([n, p, c, f], i) => `<span class="chip ${pct && s.pct.p === p && s.pct.c === c && s.pct.f === f ? 'active' : ''}" data-a="gPreset" data-i="${i}">${n} ${p}/${c}/${f}</span>`).join('')}</div>
+    <h3 class="mt" style="font-size:13px;color:var(--cyan)">WASSER</h3>
+    <div class="grid2">
+      <div><label class="lbl">Tagesziel (Liter)</label><input class="input" inputmode="decimal" data-g="waterGoal" value="${s.waterGoal}"></div>
+      <div><label class="lbl">Richtwert 35 ml/kg</label><button class="btn sm ghost block" style="padding:9px" data-a="gWater">${fmt(Math.round(s.weight * 0.035 * 4) / 4, 2)} L übernehmen</button></div>
+    </div>
+    <button class="btn primary block mt" data-a="close">Fertig</button>`, () => { evaluateQuests(); save(); render(); });
+};
+A.gMode = ({ v }) => {
+  const s = S.settings;
+  if (v === 'pct' && s.macroMode !== 'pct') {
+    const k = s.protein * 4 + s.carbs * 4 + s.fat * 9 || 1;
+    const p = Math.round(s.protein * 400 / k), c = Math.round(s.carbs * 400 / k);
+    s.pct = { p, c, f: Math.max(0, 100 - p - c) };
+    if (Math.abs(k - s.kcal) > s.kcal * .05) s.kcal = Math.round(k);
+  }
+  s.macroMode = v; applyPct(); save(); A.goals();
+};
+A.gPreset = ({ i }) => { const [, p, c, f] = MACRO_PRESETS[+i]; S.settings.macroMode = 'pct'; S.settings.pct = { p, c, f }; applyPct(); save(); A.goals(); };
+A.gKcal = () => { const s = S.settings; s.kcal = s.protein * 4 + s.carbs * 4 + s.fat * 9; save(); A.goals(); };
+A.gProtein = ({ v }) => {
+  const s = S.settings, g = Math.round(s.weight * num(v));
+  if (s.macroMode === 'pct') {
+    const p = Math.min(90, Math.round(g * 400 / s.kcal)), rest = s.pct.c + s.pct.f || 1;
+    const c = Math.round((100 - p) * s.pct.c / rest);
+    s.pct = { p, c, f: 100 - p - c }; applyPct();
+  } else s.protein = g;
+  save(); A.goals();
+};
+A.gWater = () => { S.settings.waterGoal = Math.round(S.settings.weight * 0.035 * 4) / 4; save(); A.goals(); };
+
 A.foodDay = ({ v }) => { const d = parseDk(foodDate); d.setDate(d.getDate() + +v); const k = dk(d); if (k <= today()) foodDate = k; render(); };
 A.delEntry = ({ id }) => { const d = day(foodDate); d.food = d.food.filter(e => e.id !== id); save(); render(); };
 A.delFood = ({ id }) => confirmBox('Lebensmittel löschen?', 'Bereits eingetragene Einträge bleiben erhalten.', () => { S.foods = S.foods.filter(f => f.id !== id); save(); render(); }, 'red');
@@ -866,50 +991,100 @@ A.settings = ({ focus } = {}) => {
   openModal(`<div class="win-title">SYSTEM-EINSTELLUNGEN</div>
     <label class="lbl">Spielername</label><input class="input" data-s="@name" value="${esc(S.player.name)}">
     <div class="grid2">${inp('weight', 'Körpergewicht (kg)', s.weight)}${inp('penaltyXp', 'XP-Verlust pro verpasstem Tag', s.penaltyXp, 'numeric')}</div>
-    <h3 class="mt" style="font-size:13px;color:var(--cyan)">ERNÄHRUNGSZIELE</h3>
-    <div class="grid2">${inp('kcal', 'Kalorien (kcal)', s.kcal, 'numeric')}${inp('protein', 'Protein (g)', s.protein, 'numeric')}${inp('carbs', 'Kohlenhydrate (g)', s.carbs, 'numeric')}${inp('fat', 'Fett (g)', s.fat, 'numeric')}</div>
-    <button class="btn sm ghost mt" data-a="suggestProtein">Protein = 2 g pro kg Körpergewicht</button>
+    <h3 class="mt" style="font-size:13px;color:var(--cyan)">ERNÄHRUNG & WASSER</h3>
+    <p class="sub" style="margin:4px 0 8px">${fmt(s.kcal)} kcal · P ${s.protein} g · K ${s.carbs} g · F ${s.fat} g · Wasser ${fmt(s.waterGoal, 2)} L</p>
+    <button class="btn sm" data-a="goals">🎯 Ernährungsziele anpassen</button>
     <h3 id="qsHead" class="mt" style="font-size:13px;color:var(--cyan)">TÄGLICHE QUESTS</h3>
     <p class="sub">Name, Ziel, Einheit, Schrittweite der Buttons. Gleiche Namen wie Übungen werden automatisch gezählt.</p>
-    ${s.quests.map((q, i) => q.auto ? `<div class="food-item"><span class="grow">${esc(q.name)} <span class="sub">(automatisch aus Ernährung)</span></span><button class="x" data-a="qDel" data-i="${i}">✕</button></div>` : `
+    ${s.quests.map((q, i) => q.auto ? `<div class="food-item"><span class="grow">${esc(q.name)} <span class="sub">(automatisch aus ${q.auto === 'water' ? 'Wasser-Tracker' : 'Ernährung'})</span></span><button class="x" data-a="qDel" data-i="${i}">✕</button></div>` : `
       <div class="grid4" style="grid-template-columns:2fr 1fr 1fr 1fr auto;margin-top:6px">
         <input class="input" data-s="quests.${i}.name" value="${esc(q.name)}">
         <input class="input" inputmode="decimal" data-s="quests.${i}.target" data-num="1" value="${q.target}">
         <input class="input" data-s="quests.${i}.unit" value="${esc(q.unit)}">
         <input class="input" inputmode="decimal" data-s="quests.${i}.step" data-num="1" value="${q.step}">
         <button class="x" data-a="qDel" data-i="${i}">✕</button></div>`).join('')}
-    <div class="row mt"><button class="btn sm grow" data-a="qNew">+ Quest</button>${s.quests.some(q => q.auto) ? '' : '<button class="btn sm ghost grow" data-a="qProtein">+ Protein-Quest</button>'}</div>
+    <div class="row wrap mt"><button class="btn sm grow" data-a="qNew">+ Quest</button>
+      ${s.quests.some(q => q.auto === 'protein') ? '' : '<button class="btn sm ghost grow" data-a="qProtein">+ Protein-Quest</button>'}
+      ${s.quests.some(q => q.auto === 'water') ? '' : '<button class="btn sm ghost grow" data-a="qWater">+ Wasser-Quest</button>'}</div>
     <p class="sub">Änderungen gelten sofort. Neue Quests ab heute.</p>
     <h3 class="mt" style="font-size:13px;color:var(--cyan)">DATEN</h3>
-    <p class="sub">Alle Daten liegen nur auf diesem Gerät. Erstelle regelmäßig ein Backup.</p>
     <div class="row wrap">
-      <button class="btn sm" data-a="exportData">⤓ Backup exportieren</button>
-      <label class="btn sm">⤒ Backup importieren<input type="file" accept="application/json" id="importFile" hidden></label>
+      <button class="btn sm" data-a="backup">💾 Backup & Wiederherstellung</button>
       <button class="btn sm red" data-a="resetAll">Alles zurücksetzen</button>
     </div>
     <button class="btn primary block mt" data-a="close">Fertig</button>`, () => { evaluateQuests(); save(); render(); });
   if (focus === 'quests') setTimeout(() => $('#qsHead')?.scrollIntoView({ block: 'start' }), 50);
 };
-A.suggestProtein = () => { S.settings.protein = Math.round(S.settings.weight * 2); save(); A.settings({}); };
+A.qWater = () => { S.settings.quests.push({ id: 'qw', name: 'Wasser', target: 0, unit: 'L', auto: 'water' }); save(); A.settings({ focus: 'quests' }); };
 A.qNew = () => { S.settings.quests.push({ id: uid(), name: 'Neue Quest', target: 10, unit: 'Wdh.', step: 1 }); save(); A.settings({ focus: 'quests' }); };
 A.qProtein = () => { S.settings.quests.push({ id: 'qp', name: 'Proteinziel', target: 0, unit: 'g', auto: 'protein' }); save(); A.settings({ focus: 'quests' }); };
 A.qDel = ({ i }) => { S.settings.quests.splice(+i, 1); save(); A.settings({ focus: 'quests' }); };
-A.exportData = () => {
-  const blob = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `ascend-backup-${today()}.json`; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+/* ---------------- Backup: Export / Teilen / Import ---------------- */
+const backupName = () => `arise-backup-${today()}.json`;
+function backupJson() { return JSON.stringify({ ...S, app: 'ARISE', exportedAt: new Date().toISOString() }); }
+function backupDone(how) { S.lastBackup = Date.now(); log(`Backup erstellt (${how}).`, 'green'); save(); toast('Backup erstellt ✔'); A.backup(); render(); }
+function canShareFiles() {
+  try { return !!(navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.json', { type: 'application/json' })] })); } catch { return false; }
+}
+function summaryOf(s) {
+  return `Level ${s.player?.level ?? '?'} · ${(s.workouts || []).length} Dungeons · ${Object.keys(s.days || {}).length} Tage · ${(s.meals || []).length} Mahlzeiten · ${(s.foods || []).length} eigene Lebensmittel`;
+}
+A.backup = () => {
+  const last = S.lastBackup, days = last ? Math.floor((Date.now() - last) / 864e5) : null;
+  const share = canShareFiles();
+  openModal(`<div class="win-title">💾 BACKUP</div>
+    <p class="center sub" style="margin-top:0">Deine Daten liegen nur auf diesem Gerät. Mit einer Backup-Datei kannst du alles auf einem neuen Handy oder nach dem Löschen wiederherstellen.</p>
+    <div class="kv" style="margin:10px 0">
+      <b>LETZTES BACKUP</b><span style="color:${days === null || days >= 7 ? 'var(--gold)' : 'var(--green)'}">${last ? `${new Date(last).toLocaleDateString('de-DE')} (${days === 0 ? 'heute' : `vor ${days} Tag${days === 1 ? '' : 'en'}`})` : 'noch nie'}</span>
+      <b>INHALT</b><span>${summaryOf(S)}</span>
+    </div>
+    <h3 style="font-size:13px;color:var(--cyan)">EXPORTIEREN</h3>
+    ${share ? `<button class="btn primary block" data-a="backupShare">📤 Backup erstellen & teilen</button>
+      <p class="sub center" style="margin:4px 0 8px">z. B. in Google Drive, iCloud-Dateien oder per Mail an dich selbst</p>` : ''}
+    <button class="btn ${share ? '' : 'primary'} block" data-a="exportData">⤓ Backup als Datei speichern</button>
+    <h3 class="mt" style="font-size:13px;color:var(--cyan)">IMPORTIEREN</h3>
+    <p class="sub" style="margin-top:0">Stellt eine Backup-Datei wieder her. Die aktuellen Daten auf diesem Gerät werden dabei ersetzt.</p>
+    <label class="btn red block center">⤒ Backup-Datei auswählen<input type="file" accept=".json,application/json" id="importFile" hidden></label>
+    ${localStorage.getItem(KEY + '.beforeImport') ? '<button class="btn sm ghost block mt" data-a="undoImport">↶ Letzten Import rückgängig machen</button>' : ''}
+    <button class="btn ghost block mt" data-a="close">Schließen</button>`);
 };
+A.exportData = () => {
+  const blob = new Blob([backupJson()], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = backupName();
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  backupDone('Datei');
+};
+A.backupShare = async () => {
+  const file = new File([backupJson()], backupName(), { type: 'application/json' });
+  try { await navigator.share({ files: [file], title: 'ARISE Backup' }); backupDone('geteilt'); }
+  catch (e) { if (e.name !== 'AbortError') { toast('Teilen nicht möglich – speichere als Datei.', 'red'); A.exportData(); } }
+};
+function importBackup(text) {
+  let d;
+  try { d = JSON.parse(text); if (!d || !d.v || !d.player || !d.settings) throw 0; }
+  catch { return toast('Das ist keine gültige ARISE-Backup-Datei.', 'red'); }
+  const when = d.exportedAt ? new Date(d.exportedAt).toLocaleString('de-DE') : 'unbekannt';
+  confirmBox('Backup wiederherstellen?', `Backup vom ${when}: ${summaryOf(d)}. Deine aktuellen Daten (${summaryOf(S)}) werden ersetzt.`, () => {
+    localStorage.setItem(KEY + '.beforeImport', JSON.stringify(S)); // Sicherheitskopie
+    delete d.app; delete d.exportedAt;
+    localStorage.setItem(KEY, JSON.stringify(d)); S = load(); S.lastCheck = S.lastCheck || today();
+    log('Backup wiederhergestellt.', 'green'); save(); render(); toast('Backup wiederhergestellt ✔');
+  }, 'red');
+}
+A.undoImport = () => confirmBox('Import rückgängig machen?', 'Der Stand vor dem letzten Import wird wiederhergestellt.', () => {
+  const prev = localStorage.getItem(KEY + '.beforeImport'); if (!prev) return;
+  localStorage.setItem(KEY, prev); localStorage.removeItem(KEY + '.beforeImport'); S = load(); render(); toast('Vorheriger Stand wiederhergestellt.');
+}, 'red');
 A.resetAll = () => confirmBox('Wirklich alles löschen?', 'Level, Trainings, Ernährung und Einstellungen werden unwiderruflich gelöscht. Exportiere vorher ein Backup.', () => {
   localStorage.removeItem(KEY); S = defaultState(); S.firstDay = today(); save(); render(); intro();
 }, 'red');
 document.addEventListener('change', e => {
   if (e.target.id === 'importFile' && e.target.files[0]) {
     const r = new FileReader();
-    r.onload = () => {
-      try { const d = JSON.parse(r.result); if (!d.v || !d.player) throw 0; localStorage.setItem(KEY, JSON.stringify(d)); S = load(); modalOnClose = null; closeModal(); render(); toast('Backup importiert.'); }
-      catch { toast('Ungültige Backup-Datei.', 'red'); }
-    };
+    r.onload = () => importBackup(r.result);
     r.readAsText(e.target.files[0]);
+    e.target.value = '';
   }
   if (e.target.dataset.redraw && S.draft) { save(); redrawDraft(); }
 });
@@ -925,6 +1100,11 @@ document.addEventListener('input', e => {
   else if (ds.md && mealDraft) {
     setPath(mealDraft, ds.md, ds.md.endsWith('.g') ? num(el.value) : el.value);
     const t = sumItems(mealDraft.items); const tot = $('#mdTot'); if (tot) tot.textContent = `${fmt(t.kcal)} kcal · P ${fmt(t.p)} · K ${fmt(t.c)} · F ${fmt(t.f)}`;
+  }
+  else if (ds.g) {
+    setPath(S.settings, ds.g, num(el.value));
+    applyPct(); save();
+    const sum = $('#gSum'); if (sum) sum.innerHTML = goalSummary();
   }
   else if (ds.s) {
     if (ds.s === '@name') S.player.name = el.value.trim();
