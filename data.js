@@ -68,9 +68,9 @@ const ACHIEVEMENTS = [
   {id:'fighter',title:'Kämpfer',desc:'10 Kampfsport-Einheiten',test:s=>s.workouts.filter(w=>/krav|box|kampf/i.test(w.name)).length>=10},
   {id:'striker',title:'Stürmer',desc:'10 Fußball-Einheiten',test:s=>s.workouts.filter(w=>/fußball/i.test(w.name)).length>=10},
   {id:'fuel7',title:'Gut versorgt',desc:'7 Tage Proteinziel erreicht',test:s=>s.stats.proteinDays>=7},
-  {id:'rankD',title:'Rang D',desc:'Level 32 erreicht (≈ 1 Jahr)',test:s=>s.player.level>=32},
-  {id:'rankC',title:'Rang C',desc:'Level 45 erreicht (≈ 2 Jahre)',test:s=>s.player.level>=45},
-  {id:'rankB',title:'Rang B',desc:'Level 54 erreicht (≈ 3 Jahre)',test:s=>s.player.level>=54},
-  {id:'rankA',title:'Rang A',desc:'Level 63 erreicht (≈ 4 Jahre)',test:s=>s.player.level>=63},
+  {id:'rankD',title:'Rang D',desc:'Level 16 erreicht (≈ 3 Monate)',test:s=>s.player.level>=16},
+  {id:'rankC',title:'Rang C',desc:'Level 28 erreicht (≈ 9 Monate)',test:s=>s.player.level>=28},
+  {id:'rankB',title:'Rang B',desc:'Level 32 erreicht (≈ 1 Jahr)',test:s=>s.player.level>=32},
+  {id:'rankA',title:'Rang A',desc:'Level 50 erreicht (≈ 2,5 Jahre)',test:s=>s.player.level>=50},
   {id:'rankS',title:'Herrscher',desc:'Level 70 – Rang S (frühestens nach 5 Jahren)',test:s=>s.player.level>=70}
 ];

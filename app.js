@@ -68,11 +68,12 @@ function log(msg, cls = '') { S.log.unshift({ t: Date.now(), msg, cls }); if (S.
 
 /* ---------------- XP, Level, Rang ---------------- */
 // XP-System: höchstens DAILY_XP_CAP pro Tag. Level 1→70 braucht genau 5 Jahre × 365 Tage × 600 XP = 1.095.000 XP.
-// Linear steigende Kosten pro Level (300 XP für Level 1, +458 XP je Level). Jeder Rang dauert bei vollem Einsatz ~1 Jahr.
+// Linear steigende Kosten pro Level (300 XP für Level 1, +458 XP je Level).
+// Ränge bei vollem Einsatz: D ≈ 3 Monate, C ≈ 9 Monate, B ≈ 1 Jahr, A ≈ 2,5 Jahre, S = 5 Jahre.
 const DAILY_XP_CAP = 600;
 const xpNeed = l => Math.round(300 + 457.93 * (l - 1));
-const RANK_LEVELS = { D: 32, C: 45, B: 54, A: 63, S: 70 };
-const rankOf = l => l >= 70 ? 'S' : l >= 63 ? 'A' : l >= 54 ? 'B' : l >= 45 ? 'C' : l >= 32 ? 'D' : 'E';
+const RANK_LEVELS = { D: 16, C: 28, B: 32, A: 50, S: 70 };
+const rankOf = l => l >= 70 ? 'S' : l >= 50 ? 'A' : l >= 32 ? 'B' : l >= 28 ? 'C' : l >= 16 ? 'D' : 'E';
 // Level und XP aus der Gesamt-XP neu bestimmen (für die Umstellung der Kurve)
 function levelFromTotal(total) { let l = 1, rest = Math.max(0, Math.round(total)); while (l < 100 && rest >= xpNeed(l)) { rest -= xpNeed(l); l++; } return { level: l, xp: rest }; }
 const xpToday = () => (S.xpGain && S.xpGain[today()]) || 0;
