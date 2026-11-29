@@ -93,3 +93,25 @@ revoke truncate, references, trigger on public.profiles, public.saves from authe
 drop policy if exists "avatar_lesen" on storage.objects;
 create policy "avatar_lesen" on storage.objects for select to authenticated
   using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ---------- Gilden-Namen (lesen und umbenennen dürfen nur Mitglieder) ----------
+create table if not exists public.guilds (
+  code       text primary key,
+  name       text not null default 'Gilde',
+  created_by uuid default auth.uid() references auth.users on delete set null,
+  updated_at timestamptz not null default now(),
+  constraint guild_code_fmt check (code ~ '^[A-Z0-9-]{4,20}$'),
+  constraint guild_name_len check (char_length(btrim(name)) between 1 and 30)
+);
+alter table public.guilds enable row level security;
+revoke all on public.guilds from anon;
+grant select, insert, update on public.guilds to authenticated;
+drop policy if exists "gilde_lesen"      on public.guilds;
+drop policy if exists "gilde_anlegen"    on public.guilds;
+drop policy if exists "gilde_umbenennen" on public.guilds;
+create policy "gilde_lesen"      on public.guilds for select to authenticated using (code = public.my_guild());
+create policy "gilde_anlegen"    on public.guilds for insert to authenticated with check (code = public.my_guild());
+create policy "gilde_umbenennen" on public.guilds for update to authenticated using (code = public.my_guild()) with check (code = public.my_guild());
+drop trigger if exists guilds_touch on public.guilds;
+create trigger guilds_touch before insert or update on public.guilds
+  for each row execute function public.touch_updated_at();
