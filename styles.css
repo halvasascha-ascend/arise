@@ -184,9 +184,9 @@ label.lbl{display:block;font-size:13px;color:var(--muted);letter-spacing:.06em;m
 .logline.green{color:var(--green)}
 
 /* Tabbar */
-.tabbar{position:fixed;bottom:0;left:0;right:0;z-index:30;display:grid;grid-template-columns:repeat(5,1fr);
+.tabbar{position:fixed;bottom:0;left:0;right:0;z-index:30;display:grid;grid-template-columns:repeat(6,1fr);
   background:rgba(5,7,15,.95);border-top:1px solid rgba(47,125,255,.4);padding-bottom:var(--safe-b);backdrop-filter:blur(8px)}
-.tabbar button{background:none;border:0;color:var(--muted);padding:8px 0 10px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;font-weight:600;cursor:pointer}
+.tabbar button{background:none;border:0;color:var(--muted);padding:8px 0 10px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;cursor:pointer;min-width:0}
 .tabbar svg{width:22px;height:22px;fill:currentColor}
 .tabbar button.active{color:var(--cyan);text-shadow:0 0 8px var(--glow)}
 .tabbar button.active svg{filter:drop-shadow(0 0 6px var(--glow))}
@@ -225,3 +225,28 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .empty{color:var(--muted);text-align:center;padding:12px;font-size:14px}
 .spinner{width:22px;height:22px;border:2px solid rgba(74,168,255,.3);border-top-color:var(--cyan);border-radius:50%;animation:spin 1s linear infinite;margin:12px auto}
 @keyframes spin{to{transform:rotate(360deg)}}
+
+/* Reiter Gilde */
+.guild-mini{display:flex;align-items:center;gap:10px;cursor:pointer;padding:10px 14px}
+.mini-avatars{display:flex}
+.mini-avatars .avatar{margin-left:-8px;border-width:2px;border-color:var(--bg2)}
+.mini-avatars .avatar:first-child{margin-left:0}
+.podium{display:grid;grid-template-columns:1fr 1.15fr 1fr;align-items:end;gap:8px;text-align:center;margin-top:10px}
+.pod{display:flex;flex-direction:column;align-items:center;cursor:pointer;min-width:0}
+.pod .crown{font-size:24px;margin-bottom:-4px;filter:drop-shadow(0 0 8px rgba(255,204,77,.8))}
+.pod .avatar.gold-ring{border-color:var(--gold);box-shadow:0 0 18px rgba(255,204,77,.55)}
+.pod-name{font-weight:700;font-size:15px;margin-top:6px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pod-xp{font-family:'Orbitron';font-size:11px;color:var(--gold);margin:2px 0 6px}
+.pod .block{width:100%;border:1px solid rgba(74,168,255,.55);border-bottom:0;border-radius:6px 6px 0 0;background:linear-gradient(180deg,rgba(47,125,255,.35),rgba(47,125,255,.05));display:grid;place-items:start center;padding-top:6px}
+.pod .block span{font-family:'Orbitron';font-weight:900;font-size:22px;color:var(--cyan)}
+.pod.p1 .block{height:92px;border-color:var(--gold);background:linear-gradient(180deg,rgba(255,204,77,.35),rgba(255,204,77,.04))}
+.pod.p1 .block span{color:var(--gold);font-size:28px}
+.pod.p2 .block{height:66px}
+.pod.p3 .block{height:46px}
+.member{display:flex;align-items:center;gap:12px;padding:10px 6px;border-bottom:1px solid rgba(74,168,255,.15);cursor:pointer}
+.member:last-of-type{border-bottom:0}
+.member.me{background:rgba(47,125,255,.12);border-radius:6px}
+.member:active{background:rgba(47,125,255,.2)}
+.mmotto{font-size:13px;font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mchips{display:flex;align-items:center;gap:8px;font-size:13px;margin-top:3px;flex-wrap:wrap}
+.pen{font-size:12px;color:var(--red);font-weight:700}

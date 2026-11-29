@@ -1,3 +1,8 @@
 .claude/
 node_modules/
 *.pdf
+# nur lokal: Demo fuer Screenshots/Video
+_shot.html
+_demo.html
+_mock-supabase.js
+video/

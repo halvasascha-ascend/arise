@@ -218,13 +218,14 @@ function render() {
   if (S.penalty) { pb.classList.remove('hidden'); pb.innerHTML = `<b>STRAFZONE</b> · ${esc(S.penalty.name)} (${fmt(S.penalty.progress, 2)}/${S.penalty.target}) · XP −50 %`; }
   else pb.classList.add('hidden');
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-  const v = { status: vStatus, quests: vQuests, dungeon: vDungeon, food: vFood, log: vLog }[tab]();
+  const v = { status: vStatus, quests: vQuests, dungeon: vDungeon, food: vFood, gilde: () => typeof Cloud !== 'undefined' ? Cloud.guildView() : '', log: vLog }[tab]();
   $('#view').innerHTML = v;
 }
 $('#penaltyBanner').addEventListener('click', () => { tab = 'quests'; render(); });
 document.querySelector('.tabbar').addEventListener('click', e => {
   const b = e.target.closest('button[data-tab]'); if (!b) return;
   tab = b.dataset.tab; if (tab === 'food') foodDate = today();
+  if (tab === 'gilde' && typeof Cloud !== 'undefined') Cloud.refreshGuild();
   render(); window.scrollTo(0, 0);
 });
 
