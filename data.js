@@ -1,0 +1,76 @@
+// Stammdaten: Grundnahrungsmittel (Werte je 100 g, gerundete Richtwerte), Übungen, Sportarten, Erfolge.
+const BASE_FOODS = [
+  ['Haferflocken',372,13.5,58.7,7],['Reis (gekocht)',130,2.7,28,0.3],['Reis (roh)',350,7,77,0.6],
+  ['Nudeln (gekocht)',150,5.5,30,0.9],['Nudeln (roh)',355,12.5,71,1.5],['Kartoffeln (gekocht)',72,2,15.6,0.1],
+  ['Süßkartoffel',86,1.6,20,0.1],['Vollkornbrot',220,7.5,40,1.8],['Toastbrot',260,8,48,3.5],['Brötchen',275,9,55,1.5],
+  ['Hähnchenbrust',110,23,0,1.5],['Putenbrust',105,24,0,1],['Rinderhack',245,18,0,19],['Rindersteak',150,22,0,7],
+  ['Lachs',200,20,0,13.5],['Thunfisch (Dose, Wasser)',110,25,0,1],['Ei (Stück ≈ 60 g)',155,13,1,11],
+  ['Magerquark',67,12,4,0.2],['Skyr',63,11,4,0.2],['Griech. Joghurt 10%',130,4,4,10],['Naturjoghurt 3,5%',65,3.5,4.5,3.5],
+  ['Hüttenkäse',100,12.5,2.5,4.5],['Milch 1,5%',47,3.4,4.9,1.5],['Milch 3,5%',64,3.3,4.8,3.5],['Gouda',360,25,0,29],
+  ['Mozzarella',255,18,1,20],['Whey Protein',380,78,7,5],['Tofu',125,13,2,7.5],['Linsen (gekocht)',115,9,20,0.4],
+  ['Kichererbsen (Dose)',120,7,16,2.5],['Kidneybohnen (Dose)',95,7,14,0.5],['Erdnussbutter',600,25,15,50],
+  ['Mandeln',600,21,8,52],['Walnüsse',680,15,11,65],['Olivenöl',884,0,0,100],['Butter',740,0.7,0.6,83],
+  ['Banane',90,1.1,21,0.3],['Apfel',54,0.3,12,0.2],['Beeren (gemischt)',45,1,8,0.4],['Orange',47,1,9,0.2],
+  ['Brokkoli',35,3,4,0.4],['Spinat',23,2.9,1.4,0.4],['Tomate',18,0.9,3,0.2],['Gurke',15,0.6,2.2,0.1],
+  ['Paprika',30,1,5,0.3],['Karotte',40,0.9,8,0.2],['Avocado',160,2,2,15],['Honig',305,0.4,76,0],
+  ['Reiswaffel',385,8,80,3],['Dunkle Schokolade 70%',570,8,34,42],['Pizza (Durchschnitt)',265,11,33,10],
+  ['Döner Kebab',215,12,20,10],['Pommes',290,3.5,36,15],['Cola',42,0,10.6,0],['Bier',43,0.5,3,0],
+  ['Orangensaft',45,0.7,10,0.2],['Haferdrink',45,1,7,1.5]
+].map(([name,kcal,p,c,f])=>({name,kcal,p,c,f,src:'base'}));
+
+const GYM_EXERCISES = ['Bankdrücken','Kniebeugen','Kreuzheben','Schulterdrücken','Klimmzüge','Langhantelrudern',
+  'Schrägbankdrücken','Dips','Bizepscurls','Trizepsdrücken','Beinpresse','Ausfallschritte','Rumänisches Kreuzheben',
+  'Latzug','Kabelrudern','Seitheben','Face Pulls','Hip Thrust','Wadenheben','Beinstrecker','Beinbeuger','Plank (Sek.)'];
+
+const BODYWEIGHT_EXERCISES = ['Liegestütze','Sit-ups','Kniebeugen','Burpees','Klimmzüge','Dips','Ausfallschritte',
+  'Mountain Climbers','Jumping Jacks','Crunches','Plank (Sek.)','Pike Push-ups','Glute Bridges','Hampelmann'];
+
+const CARDIO_TYPES = ['Laufen','Radfahren','Schwimmen','Rudern','Seilspringen','Gehen','Crosstrainer','Treppensteigen'];
+
+const SPORTS = ['Fußball','Krav Maga','Boxen','Kickboxen','Basketball','Tennis','Klettern','Kampfsport (sonstiges)','Yoga','Mobility'];
+
+// Welche Attribute wachsen durch welche Aktivität
+const STAT_GAIN = {
+  gym:{str:1,vit:.3}, bodyweight:{str:.5,end:.5}, cardio:{end:1,agi:.3},
+  sport:{agi:1,end:.5}, nutrition:{vit:.5}, quest:{int:.3,vit:.2}
+};
+
+const STAT_NAMES = {str:'STÄRKE',agi:'AGILITÄT',end:'AUSDAUER',vit:'VITALITÄT',int:'DISZIPLIN'};
+
+const PENALTY_TASKS = [
+  {name:'100 Burpees',target:100,unit:'Wdh.'},
+  {name:'5 km Lauf',target:5,unit:'km'},
+  {name:'200 Liegestütze',target:200,unit:'Wdh.'},
+  {name:'10 Min. Plank (gesamt)',target:10,unit:'Min.'},
+  {name:'300 Kniebeugen',target:300,unit:'Wdh.'},
+  {name:'500 Seilsprünge',target:500,unit:'Wdh.'}
+];
+
+const DEFAULT_QUESTS = [
+  {id:'q1',name:'Liegestütze',target:50,unit:'Wdh.',step:10},
+  {id:'q2',name:'Sit-ups',target:50,unit:'Wdh.',step:10},
+  {id:'q3',name:'Kniebeugen',target:50,unit:'Wdh.',step:10},
+  {id:'q4',name:'Schritte',target:8000,unit:'Schritte',step:1000},
+  {id:'q5',name:'Wasser',target:2.5,unit:'L',step:0.25},
+  {id:'qp',name:'Proteinziel',target:0,unit:'g',auto:'protein'}
+];
+
+// Erfolge / Titel
+const ACHIEVEMENTS = [
+  {id:'first_dungeon',title:'Der Erwachte',desc:'Ersten Dungeon abgeschlossen',test:s=>s.workouts.length>=1},
+  {id:'dungeons10',title:'Dungeon-Gänger',desc:'10 Dungeons abgeschlossen',test:s=>s.workouts.length>=10},
+  {id:'dungeons50',title:'Raid-Veteran',desc:'50 Dungeons abgeschlossen',test:s=>s.workouts.length>=50},
+  {id:'boss1',title:'Bossbrecher',desc:'Ersten Rekord (Boss) besiegt',test:s=>s.stats.bosses>=1},
+  {id:'boss25',title:'Boss-Jäger',desc:'25 Rekorde gebrochen',test:s=>s.stats.bosses>=25},
+  {id:'streak7',title:'Unermüdlich',desc:'7 Tage Quest-Serie',test:s=>s.stats.bestStreak>=7},
+  {id:'streak30',title:'Eiserner Wille',desc:'30 Tage Quest-Serie',test:s=>s.stats.bestStreak>=30},
+  {id:'penalty_survivor',title:'Überlebender der Strafzone',desc:'Eine Strafquest abgeschlossen',test:s=>s.stats.penaltiesCleared>=1},
+  {id:'fighter',title:'Kämpfer',desc:'10 Kampfsport-Einheiten',test:s=>s.workouts.filter(w=>/krav|box|kampf/i.test(w.name)).length>=10},
+  {id:'striker',title:'Stürmer',desc:'10 Fußball-Einheiten',test:s=>s.workouts.filter(w=>/fußball/i.test(w.name)).length>=10},
+  {id:'fuel7',title:'Gut versorgt',desc:'7 Tage Proteinziel erreicht',test:s=>s.stats.proteinDays>=7},
+  {id:'rankD',title:'Rang D',desc:'Level 10 erreicht',test:s=>s.player.level>=10},
+  {id:'rankC',title:'Rang C',desc:'Level 20 erreicht',test:s=>s.player.level>=20},
+  {id:'rankB',title:'Rang B',desc:'Level 35 erreicht',test:s=>s.player.level>=35},
+  {id:'rankA',title:'Rang A',desc:'Level 50 erreicht',test:s=>s.player.level>=50},
+  {id:'rankS',title:'Herrscher',desc:'Level 70 erreicht – Rang S',test:s=>s.player.level>=70}
+];

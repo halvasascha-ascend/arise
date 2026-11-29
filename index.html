@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05070f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ASCEND">
+<title>ASCEND – Fitness System</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="bg"></div>
+
+<header class="topbar">
+  <div class="brand">ASCEND<span>SYSTEM</span></div>
+  <div class="topinfo">
+    <span id="topRank" class="rank-badge">E</span>
+    <span id="topLevel">LV 1</span>
+  </div>
+</header>
+
+<div id="penaltyBanner" class="penalty-banner hidden"></div>
+
+<main id="view"></main>
+
+<nav class="tabbar">
+  <button data-tab="status" class="active"><svg viewBox="0 0 24 24"><path d="M12 2l3 6 6 1-4.5 4.5L18 20l-6-3-6 3 1.5-6.5L3 9l6-1z"/></svg><span>Status</span></button>
+  <button data-tab="quests"><svg viewBox="0 0 24 24"><path d="M5 3h14v18l-7-4-7 4z"/></svg><span>Quests</span></button>
+  <button data-tab="dungeon"><svg viewBox="0 0 24 24"><path d="M3 10h2V7h3v10H5v-3H3zm18 0h-2V7h-3v10h3v-3h2zM8 11h8v2H8z"/></svg><span>Dungeon</span></button>
+  <button data-tab="food"><svg viewBox="0 0 24 24"><path d="M12 2c3 3 5 6 5 10a5 5 0 01-10 0c0-4 2-7 5-10zm0 8a2 2 0 00-2 2h2z"/></svg><span>Versorgung</span></button>
+  <button data-tab="log"><svg viewBox="0 0 24 24"><path d="M4 4h16v2H4zm0 5h16v2H4zm0 5h10v2H4zm0 5h10v2H4z"/></svg><span>Log</span></button>
+</nav>
+
+<div id="modal" class="modal hidden"><div class="modal-win sys-window"><div id="modalBody"></div></div></div>
+<div id="toasts"></div>
+<div id="levelup" class="levelup hidden"></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

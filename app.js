@@ -1,0 +1,973 @@
+'use strict';
+/* ============================================================
+   ASCEND – Fitness & Ernährungs-System (PWA, Daten lokal)
+   ============================================================ */
+const KEY = 'ascend.v1';
+const $ = s => document.querySelector(s);
+const pad = n => String(n).padStart(2, '0');
+const dk = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const today = () => dk(new Date());
+const parseDk = k => { const [y, m, d] = k.split('-').map(Number); return new Date(y, m - 1, d); };
+const uid = () => Math.random().toString(36).slice(2, 10);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = v => { const n = parseFloat(String(v ?? '').replace(',', '.')); return isFinite(n) ? n : 0; };
+const fmt = (n, d = 0) => (Math.round(n * 10 ** d) / 10 ** d).toLocaleString('de-DE');
+const norm = s => String(s || '').toLowerCase().trim();
+const deDate = k => parseDk(k).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
+
+/* ---------------- State ---------------- */
+function defaultState() {
+  return {
+    v: 1,
+    player: { name: '', level: 1, xp: 0, totalXp: 0, points: 0, title: '', stats: { str: 10, agi: 10, end: 10, vit: 10, int: 10 } },
+    settings: { kcal: 2500, protein: 150, carbs: 280, fat: 80, weight: 80, penaltyXp: 50, quests: JSON.parse(JSON.stringify(DEFAULT_QUESTS)) },
+    days: {}, workouts: [], prs: {}, foods: [], meals: [], recent: [],
+    penalty: null, draft: null,
+    stats: { streak: 0, bestStreak: 0, bosses: 0, penaltiesCleared: 0, proteinDays: 0, questDays: 0 },
+    achievements: {}, log: [], lastCheck: today()
+  };
+}
+function load() {
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s && s.v) { const d = defaultState(); return { ...d, ...s, stats: { ...d.stats, ...s.stats }, settings: { ...d.settings, ...s.settings } }; }
+  } catch (e) { /* leer */ }
+  return defaultState();
+}
+let S = load();
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Speichern fehlgeschlagen', 'red'); } }
+function day(k = today()) { return S.days[k] || (S.days[k] = { q: {}, food: [], flags: {} }); }
+function log(msg, cls = '') { S.log.unshift({ t: Date.now(), msg, cls }); if (S.log.length > 400) S.log.length = 400; }
+
+/* ---------------- XP, Level, Rang ---------------- */
+const xpNeed = l => Math.round(60 * Math.pow(l, 1.5) + 40);
+const rankOf = l => l >= 70 ? 'S' : l >= 50 ? 'A' : l >= 35 ? 'B' : l >= 20 ? 'C' : l >= 10 ? 'D' : 'E';
+
+function gainXP(n, reason, opts = {}) {
+  const halved = S.penalty && !opts.noPenalty;
+  if (halved) n = Math.round(n / 2);
+  if (n <= 0) return 0;
+  const P = S.player;
+  P.xp += n; P.totalXp += n;
+  let ups = 0;
+  while (P.xp >= xpNeed(P.level)) { P.xp -= xpNeed(P.level); P.level++; P.points += 3; ups++; }
+  log(`+${n} XP · ${reason}${halved ? ' (Strafzone −50 %)' : ''}`, 'gold');
+  toast(`+${n} XP · ${reason}`, 'gold');
+  if (ups) {
+    log(`LEVEL UP! Level ${P.level} erreicht · +${3 * ups} Attributpunkte`, 'green');
+    showLevelUp(P.level);
+  }
+  checkAchievements();
+  return n;
+}
+function loseXP(n, reason) {
+  const P = S.player; const lost = Math.min(P.xp, n);
+  P.xp -= lost; P.totalXp = Math.max(0, P.totalXp - lost);
+  log(`−${lost} XP · ${reason}`, 'red');
+  return lost;
+}
+function addStats(type, mult) {
+  const g = STAT_GAIN[type]; if (!g) return;
+  for (const k in g) S.player.stats[k] = Math.round((S.player.stats[k] + g[k] * mult) * 100) / 100;
+}
+function checkAchievements() {
+  for (const a of ACHIEVEMENTS) {
+    if (!S.achievements[a.id] && a.test(S)) {
+      S.achievements[a.id] = Date.now();
+      log(`Titel freigeschaltet: „${a.title}“`, 'gold');
+      toast(`Neuer Titel: ${a.title}`, 'gold');
+      if (!S.player.title) S.player.title = a.title;
+    }
+  }
+}
+
+/* ---------------- Quests ---------------- */
+function questList() { return S.settings.quests.map(q => q.auto === 'protein' ? { ...q, target: S.settings.protein } : q); }
+function questProg(q, k = today()) {
+  if (q.auto === 'protein') return dayTotals(k).p;
+  return S.days[k]?.q[q.id] || 0;
+}
+function evaluateQuests() {
+  const k = today(), d = day(k);
+  const t = dayTotals(k);
+  if (t.p >= S.settings.protein && !d.flags.protein) { d.flags.protein = 1; S.stats.proteinDays++; addStats('nutrition', 1); }
+  if (d.flags.rest) { checkAchievements(); return; }
+  let all = true;
+  for (const q of questList()) {
+    const done = questProg(q, k) >= q.target;
+    if (done && !d.flags['q_' + q.id]) { d.flags['q_' + q.id] = 1; gainXP(15, `Quest „${q.name}“`); addStats('quest', .5); }
+    if (!done) all = false;
+  }
+  if (all && !d.flags.questsDone) {
+    d.flags.questsDone = 1;
+    S.stats.streak++; S.stats.bestStreak = Math.max(S.stats.bestStreak, S.stats.streak); S.stats.questDays++;
+    gainXP(60 + Math.min(S.stats.streak, 30) * 2, `Tägliche Quests abgeschlossen · Serie ${S.stats.streak}`);
+    addStats('quest', 2);
+  }
+  checkAchievements();
+}
+function weekStart(k) { const d = parseDk(k); const wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() - wd); return dk(d); }
+function restUsedThisWeek() {
+  const ws = weekStart(today());
+  return Object.entries(S.days).some(([k, d]) => d.flags.rest && weekStart(k) === ws);
+}
+
+/* Tageswechsel: verpasste Quests → Strafzone */
+function checkDays() {
+  const t = today();
+  if (!S.lastCheck || S.lastCheck >= t) { S.lastCheck = t; return; }
+  const d = parseDk(S.lastCheck);
+  let missed = 0, guard = 0;
+  while (dk(d) < t && guard++ < 400) {
+    const k = dk(d), dd = S.days[k];
+    if (!(dd && (dd.flags.rest || dd.flags.questsDone))) missed++;
+    // Kalorienziel ±10 % am vergangenen Tag
+    if (dd && dd.food.length && !dd.flags.kcalChecked) {
+      dd.flags.kcalChecked = 1;
+      const tt = dayTotals(k).kcal;
+      if (Math.abs(tt - S.settings.kcal) <= S.settings.kcal * .1) { gainXP(20, `Kalorienziel getroffen (${deDate(k)})`); addStats('nutrition', 1); }
+    }
+    d.setDate(d.getDate() + 1);
+  }
+  S.lastCheck = t;
+  if (missed) {
+    S.stats.streak = 0;
+    loseXP(Math.min(missed, 3) * S.settings.penaltyXp, `${missed} Tag(e) Quests verpasst`);
+    if (!S.penalty) {
+      const task = PENALTY_TASKS[Math.floor(Math.random() * PENALTY_TASKS.length)];
+      S.penalty = { ...task, progress: 0, since: t };
+      log(`STRAFZONE betreten: ${task.name}. XP-Gewinne halbiert, bis die Strafquest erfüllt ist.`, 'red');
+      setTimeout(showPenaltyIntro, 400);
+    }
+  }
+  save();
+}
+
+/* ---------------- Ernährung: Berechnungen ---------------- */
+function entryMacros(e) { const m = e.g / 100; return { kcal: e.per.kcal * m, p: e.per.p * m, c: e.per.c * m, f: e.per.f * m }; }
+function sumItems(items) { const t = { kcal: 0, p: 0, c: 0, f: 0, g: 0 }; for (const e of items) { const m = entryMacros(e); for (const x in m) t[x] += m[x]; t.g += e.g; } return t; }
+function dayTotals(k) { return sumItems(S.days[k]?.food || []); }
+function per100(f) { return { kcal: +f.kcal || 0, p: +f.p || 0, c: +f.c || 0, f: +f.f || 0 }; }
+
+/* ---------------- UI-Grundlagen ---------------- */
+let tab = 'status';
+let foodDate = today();
+const A = {}; // Aktionen
+
+function toast(msg, cls = '') {
+  const box = $('#toasts');
+  while (box.children.length >= 3) box.firstChild.remove();
+  const el = document.createElement('div'); el.className = 'toast ' + cls; el.textContent = msg;
+  box.appendChild(el); setTimeout(() => el.remove(), 3200);
+}
+function showLevelUp(l) {
+  const el = $('#levelup');
+  el.innerHTML = `<div class="lu"><p>[ SYSTEM ]</p><h1>LEVEL UP</h1><p>LEVEL ${l} · RANG ${rankOf(l)}</p><p class="sub">+3 Attributpunkte verfügbar</p></div>`;
+  el.classList.remove('hidden');
+  if (navigator.vibrate) navigator.vibrate([80, 60, 160]);
+  clearTimeout(showLevelUp.t); showLevelUp.t = setTimeout(() => el.classList.add('hidden'), 2600);
+}
+$('#levelup').addEventListener('click', e => e.currentTarget.classList.add('hidden'));
+
+let modalOnClose = null;
+function openModal(html, onClose) { $('#modalBody').innerHTML = html; $('#modal').classList.remove('hidden'); modalOnClose = onClose || null; }
+function closeModal() { $('#modal').classList.add('hidden'); $('#modalBody').innerHTML = ''; const f = modalOnClose; modalOnClose = null; if (f) f(); }
+$('#modal').addEventListener('click', e => { if (e.target.id === 'modal' && S.player.name) closeModal(); });
+A.close = () => closeModal();
+
+function bar(val, max, cls = '') {
+  const pct = max > 0 ? Math.min(100, val / max * 100) : 0;
+  return `<div class="bar ${cls}${val > max * 1.1 && cls === 'kcal' ? ' over' : ''}"><i style="width:${pct}%"></i></div>`;
+}
+
+function render() {
+  checkDays();
+  const P = S.player, rk = rankOf(P.level);
+  $('#topRank').textContent = rk; $('#topRank').className = 'rank-badge rank-' + rk;
+  $('#topLevel').textContent = 'LV ' + P.level;
+  document.body.classList.toggle('penalty', !!S.penalty);
+  const pb = $('#penaltyBanner');
+  if (S.penalty) { pb.classList.remove('hidden'); pb.innerHTML = `<b>STRAFZONE</b> · ${esc(S.penalty.name)} (${fmt(S.penalty.progress, 2)}/${S.penalty.target}) · XP −50 %`; }
+  else pb.classList.add('hidden');
+  document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  const v = { status: vStatus, quests: vQuests, dungeon: vDungeon, food: vFood, log: vLog }[tab]();
+  $('#view').innerHTML = v;
+}
+$('#penaltyBanner').addEventListener('click', () => { tab = 'quests'; render(); });
+document.querySelector('.tabbar').addEventListener('click', e => {
+  const b = e.target.closest('button[data-tab]'); if (!b) return;
+  tab = b.dataset.tab; if (tab === 'food') foodDate = today();
+  render(); window.scrollTo(0, 0);
+});
+
+/* ---------------- View: Status ---------------- */
+function vStatus() {
+  const P = S.player, need = xpNeed(P.level), st = P.stats;
+  const t = dayTotals(today()), qs = questList(), qDone = qs.filter(q => questProg(q) >= q.target).length;
+  const weekAgo = Date.now() - 7 * 864e5, wk = S.workouts.filter(w => w.ts >= weekAgo).length;
+  const statRow = k => `<div class="stat"><span class="name">${STAT_NAMES[k]}</span><span class="row"><span class="val">${Math.floor(st[k])}</span>${P.points ? `<button class="plus" data-a="stat" data-k="${k}">+</button>` : ''}</span></div>`;
+  const unlocked = ACHIEVEMENTS.filter(a => S.achievements[a.id]);
+  const locked = ACHIEVEMENTS.filter(a => !S.achievements[a.id]);
+  return `
+  <section class="sys-window">
+    <div class="win-title">STATUS</div>
+    <div class="player-head">
+      <div class="big-level">${P.level}<small>LEVEL</small></div>
+      <div class="kv">
+        <b>NAME</b><span>${esc(P.name || '—')}</span>
+        <b>RANG</b><span>${rankOf(P.level)}-Rang Jäger</span>
+        <b>TITEL</b><span>${esc(P.title || '—')}</span>
+        <b>SERIE</b><span>${S.stats.streak} Tage${S.stats.streak >= 3 ? ' 🔥' : ''}</span>
+      </div>
+    </div>
+    <div class="row between mt sub"><span>EXP</span><span>${P.xp} / ${need}</span></div>
+    ${bar(P.xp, need)}
+  </section>
+
+  <section class="sys-window">
+    <div class="win-title">ATTRIBUTE</div>
+    <div class="stats">${['str', 'agi', 'end', 'vit', 'int'].map(statRow).join('')}
+      <div class="stat"><span class="name">PUNKTE</span><span class="val pts">${P.points}</span></div>
+    </div>
+    <p class="sub">Attribute wachsen durch Training, Quests und Ernährung. Bei jedem Level-Up erhältst du 3 Punkte zum Verteilen.</p>
+  </section>
+
+  <section class="sys-window">
+    <div class="win-title">HEUTE</div>
+    <div class="row between"><span>Tägliche Quests</span><span class="orb">${qDone}/${qs.length}</span></div>${bar(qDone, qs.length, 'green')}
+    <div class="row between mt"><span>Kalorien</span><span>${fmt(t.kcal)} / ${S.settings.kcal} kcal</span></div>${bar(t.kcal, S.settings.kcal)}
+    <div class="row between mt"><span>Protein</span><span>${fmt(t.p)} / ${S.settings.protein} g</span></div>${bar(t.p, S.settings.protein, 'gold')}
+    <div class="row between mt"><span>Dungeons (7 Tage)</span><span class="orb">${wk}</span></div>
+  </section>
+
+  <section class="sys-window">
+    <div class="win-title">TITEL</div>
+    <div class="chips">
+      ${unlocked.map(a => `<span class="chip ${P.title === a.title ? 'active' : ''}" data-a="setTitle" data-t="${esc(a.title)}" title="${esc(a.desc)}">${esc(a.title)}</span>`).join('') || '<span class="sub">Noch keine Titel – schließe deinen ersten Dungeon ab.</span>'}
+    </div>
+    <details class="mt"><summary class="sub">Gesperrte Titel (${locked.length})</summary>
+      <div class="chips mt">${locked.map(a => `<span class="chip locked">${esc(a.title)} · ${esc(a.desc)}</span>`).join('')}</div>
+    </details>
+  </section>
+
+  <button class="btn ghost block" data-a="settings">⚙ System-Einstellungen</button>`;
+}
+A.stat = ({ k }) => { if (S.player.points < 1) return; S.player.points--; S.player.stats[k] += 1; save(); render(); };
+A.setTitle = ({ t }) => { S.player.title = t; save(); render(); toast(`Titel ausgerüstet: ${t}`); };
+
+/* ---------------- View: Quests ---------------- */
+function msToMidnight() { const n = new Date(), m = new Date(n); m.setHours(24, 0, 0, 0); return m - n; }
+function hms(ms) { const s = Math.floor(ms / 1000); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`; }
+
+function vQuests() {
+  const d = day(), qs = questList(), pen = S.penalty;
+  const penaltyHtml = pen ? `
+  <section class="sys-window">
+    <div class="win-title red">⚠ STRAFQUEST</div>
+    <div class="quest">
+      <span class="qname">${esc(pen.name)}</span><span class="qprog">${fmt(pen.progress, 2)} / ${pen.target} ${esc(pen.unit)}</span>
+      ${bar(pen.progress, pen.target, 'red')}
+      <div class="qbtns">
+        ${penSteps(pen).map(s => `<button class="btn sm red" data-a="penAdd" data-v="${s}">+${fmt(s, 2)}</button>`).join('')}
+        <button class="btn sm ghost" data-a="penCustom">Eingabe…</button>
+      </div>
+    </div>
+    <p class="warn">Solange die Strafquest offen ist, erhältst du nur 50 % XP.</p>
+  </section>` : '';
+  const rest = d.flags.rest;
+  return penaltyHtml + `
+  <section class="sys-window">
+    <div class="win-title">TÄGLICHE QUEST</div>
+    <p class="center sub" style="margin-top:-6px">Vorbereitung, um stärker zu werden</p>
+    ${rest ? '<p class="center" style="color:var(--cyan)">🛡 Ruhetag aktiv – heute keine Strafe.</p>' : ''}
+    ${qs.map(q => {
+      const p = questProg(q), done = p >= q.target;
+      return `<div class="quest ${done ? 'done' : ''}">
+        <span class="qname">${done ? '✔ ' : ''}${esc(q.name)}</span>
+        <span class="qprog">${fmt(p, 2)} / ${fmt(q.target, 2)} ${esc(q.unit)}</span>
+        ${bar(p, q.target, done ? 'green' : '')}
+        ${q.auto ? '<div class="qbtns sub">Wird automatisch aus „Versorgung“ berechnet.</div>' : `
+        <div class="qbtns">
+          <button class="btn sm ghost" data-a="qAdd" data-id="${q.id}" data-v="${-q.step}">−${fmt(q.step, 2)}</button>
+          <button class="btn sm" data-a="qAdd" data-id="${q.id}" data-v="${q.step}">+${fmt(q.step, 2)}</button>
+          <button class="btn sm" data-a="qAdd" data-id="${q.id}" data-v="${q.step * 5}">+${fmt(q.step * 5, 2)}</button>
+          <button class="btn sm ghost" data-a="qCustom" data-id="${q.id}">Eingabe…</button>
+          ${!done ? `<button class="btn sm green" data-a="qFull" data-id="${q.id}">✔ Fertig</button>` : ''}
+        </div>`}
+      </div>`;
+    }).join('')}
+    ${d.flags.questsDone ? '<p class="center" style="color:var(--green);font-weight:700">QUEST ABGESCHLOSSEN · Belohnung erhalten</p>'
+      : `<p class="warn">WARNUNG: Wird die tägliche Quest nicht abgeschlossen, folgt die Strafzone.</p>`}
+    <div class="row between mt"><span class="sub">Verbleibende Zeit</span><span class="timer" id="timer">${hms(msToMidnight())}</span></div>
+  </section>
+  <div class="row">
+    <button class="btn ghost grow" data-a="restDay" ${rest || d.flags.questsDone ? 'disabled' : ''}>🛡 Ruhetag nehmen (1×/Woche)</button>
+    <button class="btn ghost" data-a="settingsQuests">✎ Quests</button>
+  </div>
+  <p class="sub center">Tipp: Übungen im Bodyweight-/Cardio-Dungeon mit gleichem Namen zählen automatisch für Quests.</p>`;
+}
+function penSteps(p) { return p.unit === 'km' ? [0.5, 1] : p.unit === 'Min.' ? [1, 2] : [10, 25]; }
+function addQuestProgress(id, v) {
+  const d = day(); d.q[id] = Math.max(0, Math.round(((d.q[id] || 0) + v) * 100) / 100);
+}
+A.qAdd = ({ id, v }) => { addQuestProgress(id, num(v)); evaluateQuests(); save(); render(); };
+A.qFull = ({ id }) => { const q = questList().find(x => x.id === id); day().q[id] = q.target; evaluateQuests(); save(); render(); };
+A.qCustom = ({ id }) => {
+  const q = questList().find(x => x.id === id);
+  numberPrompt(`${q.name} hinzufügen (${q.unit})`, v => { addQuestProgress(id, v); evaluateQuests(); save(); render(); });
+};
+A.restDay = () => {
+  if (restUsedThisWeek()) return toast('Ruhetag diese Woche bereits genutzt.', 'red');
+  confirmBox('Ruhetag aktivieren?', 'Heute gibt es keine Strafe, aber auch keinen Serien-Fortschritt. Nur 1× pro Woche möglich.', () => {
+    day().flags.rest = 1; log('Ruhetag aktiviert. Regeneration ist Teil des Trainings.', 'green'); save(); render();
+  });
+};
+A.penAdd = ({ v }) => penaltyProgress(num(v));
+A.penCustom = () => numberPrompt(`Strafquest-Fortschritt (${S.penalty.unit})`, v => penaltyProgress(v));
+function penaltyProgress(v) {
+  const p = S.penalty; if (!p) return;
+  p.progress = Math.max(0, Math.round((p.progress + v) * 100) / 100);
+  if (p.progress >= p.target) {
+    S.penalty = null; S.stats.penaltiesCleared++;
+    log(`Strafzone verlassen: „${p.name}“ erfüllt.`, 'green');
+    gainXP(30, 'Strafzone überlebt', { noPenalty: true });
+  }
+  save(); render();
+}
+function showPenaltyIntro() {
+  if (!S.penalty || !S.player.name) return;
+  openModal(`<div class="win-title red">⚠ STRAFZONE</div>
+    <p class="center">Die tägliche Quest wurde nicht abgeschlossen.</p>
+    <p class="center" style="font-size:20px;font-weight:700;color:var(--red)">${esc(S.penalty.name)}</p>
+    <p class="center sub">Bis die Strafquest erfüllt ist, werden alle XP-Gewinne halbiert. Deine Serie wurde zurückgesetzt.</p>
+    <button class="btn red block mt" data-a="goPenalty">Annehmen</button>`);
+}
+A.goPenalty = () => { closeModal(); tab = 'quests'; render(); };
+setInterval(() => {
+  const el = $('#timer'); if (el) el.textContent = hms(msToMidnight());
+  if (S.lastCheck !== today()) render();
+}, 1000);
+
+/* ---------------- Dialog-Helfer ---------------- */
+function numberPrompt(title, cb, val = '') {
+  openModal(`<div class="win-title">${esc(title)}</div>
+    <input id="npIn" class="input" inputmode="decimal" value="${esc(val)}" placeholder="Zahl">
+    <div class="row mt"><button class="btn ghost grow" data-a="close">Abbrechen</button><button class="btn primary grow" data-a="npOk">OK</button></div>`);
+  numberPrompt.cb = cb; setTimeout(() => $('#npIn')?.focus(), 50);
+}
+A.npOk = () => { const v = num($('#npIn').value); const cb = numberPrompt.cb; closeModal(); if (v) cb(v); };
+function confirmBox(title, text, cb, cls = 'primary') {
+  openModal(`<div class="win-title">${esc(title)}</div><p class="center">${esc(text)}</p>
+    <div class="row mt"><button class="btn ghost grow" data-a="close">Abbrechen</button><button class="btn ${cls} grow" data-a="cfOk">Bestätigen</button></div>`);
+  confirmBox.cb = cb;
+}
+A.cfOk = () => { const cb = confirmBox.cb; closeModal(); cb(); };
+
+/* ---------------- View: Dungeon (Training) ---------------- */
+const TYPES = {
+  gym: { ico: '🏋️', title: 'EISEN-DUNGEON', label: 'Gym', desc: 'Gewichte · Sätze · Rekorde', def: 'Gym-Training' },
+  bodyweight: { ico: '🤸', title: 'KÖRPER-DUNGEON', label: 'Bodyweight', desc: 'Eigengewicht · Home', def: 'Bodyweight-Training' },
+  cardio: { ico: '🏃', title: 'AUSDAUER-DUNGEON', label: 'Cardio', desc: 'Laufen · Rad · Schwimmen', def: 'Laufen' },
+  sport: { ico: '⚔️', title: 'KAMPF-ARENA', label: 'Sport', desc: 'Fußball · Krav Maga · …', def: 'Fußball' }
+};
+const INT_LABEL = { 1: 'Leicht', 2: 'Mittel', 3: 'Hart' };
+const dungeonRank = xp => xp >= 300 ? 'S' : xp >= 220 ? 'A' : xp >= 150 ? 'B' : xp >= 100 ? 'C' : xp >= 60 ? 'D' : 'E';
+
+function vDungeon() {
+  const dr = S.draft;
+  const prs = Object.values(S.prs).filter(p => p.bossDate).sort((a, b) => b.bossDate - a.bossDate).slice(0, 8);
+  return `
+  ${dr ? `<section class="sys-window">
+    <div class="win-title">LAUFENDER DUNGEON</div>
+    <p class="center">${TYPES[dr.type].ico} ${esc(dr.name)} · seit ${Math.round((Date.now() - dr.start) / 60000)} Min.</p>
+    <div class="row"><button class="btn ghost grow" data-a="draftDiscard">Abbrechen</button><button class="btn primary grow" data-a="draftOpen">Fortsetzen</button></div>
+  </section>` : ''}
+  <section class="sys-window">
+    <div class="win-title">DUNGEON BETRETEN</div>
+    <div class="types">
+      ${Object.entries(TYPES).map(([k, t]) => `<div class="type-card" data-a="newWorkout" data-type="${k}"><div class="ico">${t.ico}</div><div class="t">${t.label.toUpperCase()}</div><div class="d">${t.desc}</div></div>`).join('')}
+    </div>
+  </section>
+  <section class="sys-window">
+    <div class="win-title">BESIEGTE BOSSE</div>
+    ${prs.length ? prs.map(p => `<div class="food-item"><div><div class="fn">👑 ${esc(p.name)}</div><div class="fm">${p.metric === 'e1rm' ? `${fmt(p.w, 1)} kg × ${p.r} · e1RM ${fmt(p.value, 1)} kg` : `${p.r} Wdh.`}</div></div><span class="sub">${new Date(p.bossDate).toLocaleDateString('de-DE')}</span></div>`).join('')
+      : '<p class="empty">Schlage einen persönlichen Rekord, um einen Boss zu besiegen.</p>'}
+  </section>
+  <section class="sys-window">
+    <div class="win-title">ABGESCHLOSSENE DUNGEONS</div>
+    ${S.workouts.slice(0, 20).map(w => `<div class="history-item">
+      <div class="row between"><b>${TYPES[w.type].ico} ${esc(w.name)}</b><span class="xp">+${w.xp} XP</span></div>
+      <div class="sub">${deDate(w.date)} · ${w.duration} Min. · ${INT_LABEL[w.intensity]} · Rang ${dungeonRank(w.xp)}${w.distance ? ` · ${fmt(w.distance, 2)} km` : ''}${w.bosses?.length ? ` · 👑 ${w.bosses.length}` : ''}</div>
+      ${w.exercises?.length ? `<div class="sub">${w.exercises.map(e => `${esc(e.name)} ${e.sets.length}×`).join(' · ')}</div>` : ''}
+      ${w.notes ? `<div class="sub">„${esc(w.notes)}“</div>` : ''}
+      <button class="btn sm ghost mt" data-a="delWorkout" data-id="${w.id}">Löschen</button>
+    </div>`).join('') || '<p class="empty">Noch keine Dungeons abgeschlossen.</p>'}
+  </section>`;
+}
+
+A.newWorkout = ({ type }) => {
+  if (S.draft) return confirmBox('Laufenden Dungeon verwerfen?', 'Es gibt bereits einen offenen Dungeon.', () => { S.draft = null; A.newWorkout({ type }); }, 'red');
+  S.draft = { type, name: TYPES[type].def, duration: '', intensity: 2, distance: '', notes: '', start: Date.now(), exercises: (type === 'gym' || type === 'bodyweight') ? [{ name: '', sets: [{ r: '', w: '' }] }] : [] };
+  save(); openDraft();
+};
+A.draftOpen = () => openDraft();
+A.draftDiscard = () => confirmBox('Dungeon abbrechen?', 'Alle Eingaben gehen verloren.', () => { S.draft = null; save(); render(); }, 'red');
+
+function lastSetsOf(name) {
+  const n = norm(name);
+  for (const w of S.workouts) { const e = w.exercises?.find(x => norm(x.name) === n); if (e) return e.sets; }
+  return null;
+}
+function openDraft() { openModal(draftHtml(), () => { save(); render(); }); }
+function redrawDraft() { const y = $('#modal .modal-win').scrollTop; $('#modalBody').innerHTML = draftHtml(); $('#modal .modal-win').scrollTop = y; }
+
+function draftHtml() {
+  const d = S.draft, T = TYPES[d.type], lifting = d.type === 'gym' || d.type === 'bodyweight';
+  const elapsed = Math.max(1, Math.round((Date.now() - d.start) / 60000));
+  const exNames = [...new Set([...(d.type === 'gym' ? GYM_EXERCISES : BODYWEIGHT_EXERCISES), ...Object.values(S.prs).map(p => p.name)])];
+  let h = `<div class="win-title">${T.ico} ${T.title}</div>
+  <datalist id="exList">${exNames.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+  <datalist id="nameList">${(d.type === 'sport' ? SPORTS : d.type === 'cardio' ? CARDIO_TYPES : []).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+  <label class="lbl">${d.type === 'sport' ? 'Sportart' : d.type === 'cardio' ? 'Art' : 'Bezeichnung (z. B. Push, Beine)'}</label>
+  <input class="input" list="nameList" data-d="name" value="${esc(d.name)}">
+  <div class="grid2">
+    <div><label class="lbl">Dauer (Min.)</label><input class="input" inputmode="numeric" data-d="duration" value="${esc(d.duration)}" placeholder="auto: ${elapsed}"></div>
+    ${d.type === 'cardio' ? `<div><label class="lbl">Distanz (km)</label><input class="input" inputmode="decimal" data-d="distance" value="${esc(d.distance)}" placeholder="0"></div>` : '<div></div>'}
+  </div>
+  <label class="lbl">Intensität</label>
+  <div class="seg">${[1, 2, 3].map(i => `<button class="${d.intensity === i ? 'on' : ''}" data-a="draftInt" data-v="${i}">${INT_LABEL[i]}</button>`).join('')}</div>`;
+  if (lifting) {
+    h += d.exercises.map((e, i) => {
+      const pr = S.prs[norm(e.name)], last = e.name ? lastSetsOf(e.name) : null;
+      const hint = [last ? `Letztes Mal: ${last.map(s => s.w ? `${fmt(s.w, 1)}×${s.r}` : s.r).join(', ')}` : '',
+        pr ? `👑 Rekord: ${pr.metric === 'e1rm' ? `${fmt(pr.w, 1)} kg × ${pr.r}` : `${pr.r} Wdh.`}` : ''].filter(Boolean).join(' · ');
+      return `<div class="exercise">
+        <div class="row"><input class="input grow" list="exList" data-d="exercises.${i}.name" data-redraw="1" value="${esc(e.name)}" placeholder="Übung wählen…"><button class="x" data-a="exDel" data-i="${i}">✕</button></div>
+        ${hint ? `<div class="sub" style="margin-top:4px">${esc(hint)}</div>` : ''}
+        <div class="set-row sub"><span class="n">#</span><span>Wdh.</span><span>${d.type === 'gym' ? 'kg' : '+kg (optional)'}</span><span></span></div>
+        ${e.sets.map((s, j) => `<div class="set-row"><span class="n">${j + 1}</span>
+          <input class="input" inputmode="numeric" data-d="exercises.${i}.sets.${j}.r" value="${esc(s.r)}" placeholder="0">
+          <input class="input" inputmode="decimal" data-d="exercises.${i}.sets.${j}.w" value="${esc(s.w)}" placeholder="0">
+          <button class="x" data-a="setDel" data-i="${i}" data-j="${j}">✕</button></div>`).join('')}
+        <button class="btn sm mt" data-a="setAdd" data-i="${i}">+ Satz</button>
+      </div>`;
+    }).join('');
+    h += `<button class="btn block mt" data-a="exAdd">+ Übung hinzufügen</button>`;
+  }
+  h += `<label class="lbl">Notizen</label><textarea class="input" rows="2" data-d="notes" placeholder="Wie lief's?">${esc(d.notes)}</textarea>
+  <div class="row mt"><button class="btn ghost grow" data-a="close">Pausieren</button><button class="btn primary grow" data-a="finishWorkout">Dungeon abschließen</button></div>`;
+  return h;
+}
+function setPath(obj, path, val) {
+  const ks = path.split('.'); let o = obj;
+  for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]];
+  o[ks[ks.length - 1]] = val;
+}
+A.draftInt = ({ v }) => { S.draft.intensity = +v; redrawDraft(); };
+A.exAdd = () => { S.draft.exercises.push({ name: '', sets: [{ r: '', w: '' }] }); redrawDraft(); };
+A.exDel = ({ i }) => { S.draft.exercises.splice(+i, 1); redrawDraft(); };
+A.setAdd = ({ i }) => { const s = S.draft.exercises[+i].sets; const l = s[s.length - 1] || { r: '', w: '' }; s.push({ r: l.r, w: l.w }); redrawDraft(); };
+A.setDel = ({ i, j }) => { S.draft.exercises[+i].sets.splice(+j, 1); redrawDraft(); };
+
+A.finishWorkout = () => {
+  const d = S.draft; if (!d) return;
+  const duration = Math.round(num(d.duration)) || Math.max(1, Math.round((Date.now() - d.start) / 60000));
+  const exercises = d.exercises.map(e => ({ name: e.name.trim(), sets: e.sets.map(s => ({ r: Math.round(num(s.r)), w: num(s.w) })).filter(s => s.r > 0) }))
+    .filter(e => e.name && e.sets.length);
+  const lifting = d.type === 'gym' || d.type === 'bodyweight';
+  if (lifting && !exercises.length && !confirm('Keine Übungen mit Wiederholungen eingetragen. Trotzdem abschließen?')) return;
+  const f = { 1: .8, 2: 1.2, 3: 1.6 }[d.intensity];
+  let xp = duration * f;
+  const bosses = [];
+  for (const e of exercises) {
+    const hasW = e.sets.some(s => s.w > 0);
+    let best = null;
+    for (const s of e.sets) {
+      const value = hasW ? s.w * (1 + s.r / 30) : s.r;
+      if (!best || value > best.value) best = { value, w: s.w, r: s.r };
+    }
+    const key = norm(e.name), metric = hasW ? 'e1rm' : 'reps', old = S.prs[key];
+    if (!old || old.metric !== metric) S.prs[key] = { name: e.name, metric, ...best, date: today() };
+    else if (best.value > old.value + 0.01) {
+      S.prs[key] = { name: e.name, metric, ...best, date: today(), bossDate: Date.now() };
+      bosses.push(e.name);
+    }
+    if (d.type === 'gym') xp += e.sets.reduce((a, s) => a + s.r * s.w, 0) / 150;
+    xp += e.sets.reduce((a, s) => a + s.r, 0) / (d.type === 'gym' ? 10 : 4);
+  }
+  const distance = num(d.distance);
+  if (d.type === 'cardio') xp += distance * 6;
+  xp = Math.round(Math.min(xp, 350) + bosses.length * 40);
+  const w = { id: uid(), date: today(), ts: Date.now(), type: d.type, name: d.name.trim() || TYPES[d.type].def, duration, intensity: d.intensity, distance, exercises, notes: d.notes.trim(), xp, bosses };
+  S.workouts.unshift(w);
+  S.draft = null;
+  modalOnClose = null; closeModal();
+
+  // Quest- und Strafquest-Synchronisation
+  const synced = [];
+  const qs = questList().filter(q => !q.auto);
+  for (const e of exercises) {
+    const reps = e.sets.reduce((a, s) => a + s.r, 0);
+    for (const q of qs) if (norm(q.name) === norm(e.name)) { addQuestProgress(q.id, reps); synced.push(q.name); }
+    if (S.penalty && S.penalty.unit === 'Wdh.' && norm(S.penalty.name).includes(norm(e.name))) S.penalty.progress += reps;
+  }
+  if (d.type === 'cardio' && distance) {
+    for (const q of qs) if (q.unit === 'km' && norm(q.name).includes(norm(w.name))) { addQuestProgress(q.id, distance); synced.push(q.name); }
+    if (S.penalty && S.penalty.unit === 'km' && /lauf/i.test(w.name) && /lauf/i.test(S.penalty.name)) S.penalty.progress += distance;
+  }
+
+  log(`Dungeon abgeschlossen: ${w.name} (Rang ${dungeonRank(xp)})`, 'green');
+  for (const b of bosses) { log(`👑 BOSS BESIEGT: ${b} – neuer Rekord!`, 'gold'); toast(`BOSS BESIEGT: ${b}`, 'gold'); }
+  S.stats.bosses += bosses.length;
+  w.xp = gainXP(xp, `${TYPES[d.type].label}-Dungeon (Rang ${dungeonRank(xp)})`) || 0;
+  addStats(d.type, xp / 100);
+  if (synced.length) toast(`Quest-Fortschritt: ${[...new Set(synced)].join(', ')}`);
+  if (S.penalty && S.penalty.progress >= S.penalty.target) penaltyProgress(0);
+  evaluateQuests();
+  save(); render();
+};
+A.delWorkout = ({ id }) => confirmBox('Dungeon löschen?', 'Die dafür erhaltenen XP werden wieder abgezogen.', () => {
+  const i = S.workouts.findIndex(w => w.id === id); if (i < 0) return;
+  const [w] = S.workouts.splice(i, 1); loseXP(w.xp, `Dungeon gelöscht: ${w.name}`); save(); render();
+}, 'red');
+
+/* ---------------- View: Versorgung (Ernährung) ---------------- */
+function vFood() {
+  const d = S.days[foodDate] || { food: [] }, t = dayTotals(foodDate), s = S.settings;
+  const isToday = foodDate === today();
+  const m = (lbl, v, g, unit) => `<div class="m"><b>${fmt(v)}</b><span>${lbl}</span><span class="goal">/ ${g}${unit}</span>${bar(v, g, lbl === 'kcal' ? 'kcal' : 'gold')}</div>`;
+  return `
+  <section class="sys-window">
+    <div class="win-title">VERSORGUNG</div>
+    <div class="row between" style="margin-bottom:10px">
+      <button class="btn sm ghost" data-a="foodDay" data-v="-1">‹</button>
+      <span class="orb" style="font-size:13px">${isToday ? 'HEUTE' : deDate(foodDate).toUpperCase()}</span>
+      <button class="btn sm ghost" data-a="foodDay" data-v="1" ${isToday ? 'disabled' : ''}>›</button>
+    </div>
+    <div class="macro-ring">${m('kcal', t.kcal, s.kcal, '')}${m('Protein', t.p, s.protein, 'g')}${m('Kohlenh.', t.c, s.carbs, 'g')}${m('Fett', t.f, s.fat, 'g')}</div>
+    <div class="row mt">
+      <button class="btn primary grow" data-a="pickFood" data-mode="log">+ Lebensmittel</button>
+      ${'BarcodeDetector' in window ? '<button class="btn" data-a="scan">▦ Scan</button>' : ''}
+    </div>
+  </section>
+
+  <section class="sys-window">
+    <div class="win-title">MAHLZEITEN</div>
+    ${S.meals.map(ml => { const mt = sumItems(ml.items); return `<div class="food-item">
+      <div class="grow"><div class="fn">★ ${esc(ml.name)}</div><div class="fm">${fmt(mt.kcal)} kcal · P ${fmt(mt.p)} · K ${fmt(mt.c)} · F ${fmt(mt.f)} · ${ml.items.length} Zutaten</div></div>
+      <button class="btn sm ghost" data-a="editMeal" data-id="${ml.id}">✎</button>
+      <button class="btn sm green" data-a="logMeal" data-id="${ml.id}">+</button></div>`; }).join('') || '<p class="empty">Noch keine Mahlzeiten. Erstelle Favoriten für schnelles Eintragen.</p>'}
+    <div class="row mt">
+      <button class="btn grow" data-a="newMeal">+ Neue Mahlzeit</button>
+      ${d.food.length ? '<button class="btn ghost grow" data-a="mealFromDay">Aus diesem Tag</button>' : ''}
+    </div>
+  </section>
+
+  <section class="sys-window">
+    <div class="win-title">EINGETRAGEN</div>
+    ${d.food.map(e => { const mm = entryMacros(e); return `<div class="food-item">
+      <div class="grow"><div class="fn">${esc(e.name)}</div><div class="fm">${fmt(e.g)} g · ${fmt(mm.kcal)} kcal · P ${fmt(mm.p, 1)} · K ${fmt(mm.c, 1)} · F ${fmt(mm.f, 1)}</div></div>
+      <button class="x" data-a="delEntry" data-id="${e.id}">✕</button></div>`; }).join('') || '<p class="empty">Noch nichts eingetragen.</p>'}
+  </section>
+
+  <section class="sys-window">
+    <div class="win-title">EIGENE LEBENSMITTEL</div>
+    ${S.foods.map(f => `<div class="food-item"><div class="grow"><div class="fn">${esc(f.name)}</div><div class="fm">pro 100 g: ${fmt(f.kcal)} kcal · P ${fmt(f.p, 1)} · K ${fmt(f.c, 1)} · F ${fmt(f.f, 1)}${f.serving ? ` · Portion ${f.serving} g` : ''}</div></div>
+      <button class="x" data-a="delFood" data-id="${f.id}">✕</button></div>`).join('') || '<p class="empty">Lege eigene Lebensmittel oder Rezepte an.</p>'}
+    <button class="btn block mt" data-a="newFood">+ Eigenes Lebensmittel</button>
+  </section>`;
+}
+A.foodDay = ({ v }) => { const d = parseDk(foodDate); d.setDate(d.getDate() + +v); const k = dk(d); if (k <= today()) foodDate = k; render(); };
+A.delEntry = ({ id }) => { const d = day(foodDate); d.food = d.food.filter(e => e.id !== id); save(); render(); };
+A.delFood = ({ id }) => confirmBox('Lebensmittel löschen?', 'Bereits eingetragene Einträge bleiben erhalten.', () => { S.foods = S.foods.filter(f => f.id !== id); save(); render(); }, 'red');
+
+function addEntry(name, g, per) {
+  day(foodDate).food.push({ id: uid(), name, g, per, t: Date.now() });
+  const mm = entryMacros({ g, per });
+  toast(`${name}: +${fmt(mm.kcal)} kcal · ${fmt(mm.p)} g Protein`);
+  evaluateQuests(); save(); render();
+}
+
+/* --- Lebensmittel-Auswahl (Suche: eigene, Basis, Open Food Facts) --- */
+let pick = null; // {mode, q, off:[], loading, err}
+const offCache = new Map();
+A.pickFood = ({ mode }) => {
+  pick = { mode, q: '', off: [], loading: false, err: '' };
+  openModal(`<div class="win-title">LEBENSMITTEL SUCHEN</div>
+    <div class="row"><input id="pickQ" class="input grow" placeholder="z. B. Skyr, Haferflocken, Barcode…" autocomplete="off" enterkeyhint="search">
+    <button class="btn" data-a="offSearch">🔍</button></div>
+    <div id="pickRes" class="mt"></div>
+    <div class="row mt"><button class="btn ghost grow" data-a="close">Schließen</button><button class="btn grow" data-a="newFood" data-from="pick">+ Eigenes</button></div>`,
+    mode === 'meal' ? () => openMealEditor() : null);
+  drawPick(); setTimeout(() => $('#pickQ')?.focus(), 60);
+};
+function localMatches(q) {
+  const n = norm(q);
+  const own = S.foods.filter(f => norm(f.name).includes(n)).map(f => ({ ...f, src: 'own' }));
+  const base = BASE_FOODS.filter(f => norm(f.name).includes(n));
+  return [...own, ...base].slice(0, 25);
+}
+function foodRow(f, i, list) {
+  const tag = f.src === 'own' ? '<span class="tag own">EIGEN</span>' : f.src === 'off' ? '<span class="tag db">DB</span>' : f.src === 'meal' ? '' : '<span class="tag">BASIS</span>';
+  return `<div class="food-item result" data-a="pickSel" data-l="${list}" data-i="${i}">
+    <div class="grow"><div class="fn">${esc(f.name)}${f.brand ? ` <span class="sub">· ${esc(f.brand)}</span>` : ''} ${tag}</div>
+    <div class="fm">${f.pending ? 'Nährwerte werden beim Antippen geladen' : `pro 100 g: ${fmt(f.kcal)} kcal · P ${fmt(f.p, 1)} · K ${fmt(f.c, 1)} · F ${fmt(f.f, 1)}`}</div></div><span style="color:var(--cyan)">›</span></div>`;
+}
+function drawPick() {
+  const box = $('#pickRes'); if (!box || !pick) return;
+  const q = pick.q.trim();
+  pick.local = q ? localMatches(q) : S.recent.slice(0, 12);
+  let h = q ? '' : (pick.local.length ? '<div class="sub">Zuletzt verwendet</div>' : '<p class="empty">Tippe, um zu suchen. Ab 3 Buchstaben wird auch die Open-Food-Facts-Datenbank durchsucht.</p>');
+  h += pick.local.map((f, i) => foodRow(f, i, 'local')).join('');
+  if (q) {
+    h += `<div class="sub mt">Datenbank (Open Food Facts)</div>`;
+    if (pick.loading) h += '<div class="spinner"></div>';
+    else if (pick.err) h += `<p class="empty">${esc(pick.err)}</p>`;
+    else if (pick.off.length) h += pick.off.map((f, i) => foodRow(f, i, 'off')).join('');
+    else if (q.length >= 3) h += '<p class="empty">Keine Treffer. Tippe 🔍 zum Suchen oder lege es als eigenes Lebensmittel an.</p>';
+  }
+  box.innerHTML = h;
+}
+function offToFood(p) {
+  const n = p.nutriments || {};
+  let kcal = n['energy-kcal_100g'];
+  if (kcal == null && n.energy_100g != null) kcal = n.energy_100g / 4.184;
+  const name = p.product_name_de || p.product_name;
+  if (!name) return null;
+  const brand = ((Array.isArray(p.brands) ? p.brands[0] : String(p.brands || '').split(',')[0]) || '').replace(/^[a-z]{2}:/, '').replace(/-/g, ' ').trim();
+  // Suchindex enthält oft keine Nährwerte → beim Antippen per Barcode nachladen
+  if (kcal == null) return p.code ? { name, brand, src: 'off', code: p.code, pending: true } : null;
+  return { name, brand, kcal: +kcal || 0, p: +n.proteins_100g || 0, c: +n.carbohydrates_100g || 0, f: +n.fat_100g || 0, serving: parseFloat(p.serving_quantity) || null, src: 'off', code: p.code };
+}
+const OFF_FIELDS = 'code,product_name,product_name_de,brands,nutriments,serving_quantity';
+let offTimer, offCtrl;
+async function offSearch(q) {
+  q = q.trim(); if (q.length < 3 || !pick) return;
+  if (offCache.has(q)) { pick.off = offCache.get(q); pick.loading = false; pick.err = ''; return drawPick(); }
+  offCtrl?.abort(); offCtrl = new AbortController();
+  pick.loading = true; pick.err = ''; drawPick();
+  try {
+    if (/^\d{8,14}$/.test(q)) {
+      const f = await offBarcode(q, offCtrl.signal); pick.off = f ? [f] : [];
+    } else {
+      const url = `https://search.openfoodfacts.org/search?q=${encodeURIComponent(q)}&page_size=30&langs=de&fields=${OFF_FIELDS}`;
+      const r = await fetch(url, { signal: offCtrl.signal });
+      if (r.status === 429) throw new Error('Zu viele Anfragen – kurz warten und erneut 🔍 tippen.');
+      if (!r.ok) throw new Error('Datenbank gerade nicht erreichbar – später erneut versuchen.');
+      const j = await r.json();
+      const seen = new Set();
+      pick.off = (j.hits || []).map(offToFood).filter(f => f && !seen.has(norm(f.name + f.brand)) && seen.add(norm(f.name + f.brand)))
+        .sort((a, b) => (a.pending ? 1 : 0) - (b.pending ? 1 : 0)).slice(0, 25);
+    }
+    offCache.set(q, pick.off);
+  } catch (e) {
+    if (e.name === 'AbortError') return;
+    pick.off = []; pick.err = navigator.onLine ? (e.message || 'Fehler bei der Suche.') : 'Offline – nur lokale Lebensmittel verfügbar.';
+  }
+  if (pick) { pick.loading = false; drawPick(); }
+}
+async function offBarcode(code, signal) {
+  const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${OFF_FIELDS}`, { signal });
+  if (!r.ok) return null;
+  const j = await r.json();
+  return j.status === 1 && j.product ? offToFood({ ...j.product, code }) : null;
+}
+A.offSearch = () => { clearTimeout(offTimer); if (pick) offSearch(pick.q); };
+A.pickSel = async ({ l, i }, el) => {
+  const f = (l === 'off' ? pick.off : pick.local)[+i]; if (!f) return;
+  if (!f.pending) return amountStep(f);
+  el.querySelector('.fm').textContent = 'Lade Nährwerte…';
+  const full = await offBarcode(f.code).catch(() => null);
+  if (full && !full.pending) { pick.off[+i] = full; amountStep(full); }
+  else { el.querySelector('.fm').textContent = 'Keine Nährwerte in der Datenbank – als eigenes Lebensmittel anlegen.'; }
+};
+
+function amountStep(f) {
+  pick = pick || { mode: 'log' };
+  pick.sel = f;
+  const def = f.serving || 100;
+  const quick = [...new Set([50, 100, 150, 200, ...(f.serving ? [f.serving] : [])])].sort((a, b) => a - b);
+  openModal(`<div class="win-title">MENGE</div>
+    <p class="center" style="font-weight:700;font-size:18px;margin:0">${esc(f.name)}</p>
+    <p class="center sub">${f.brand ? esc(f.brand) + ' · ' : ''}pro 100 g: ${fmt(f.kcal)} kcal · P ${fmt(f.p, 1)} · K ${fmt(f.c, 1)} · F ${fmt(f.f, 1)}</p>
+    <label class="lbl">Menge (g / ml)</label>
+    <input id="amtG" class="input" inputmode="decimal" value="${def}">
+    <div class="chips mt">${quick.map(g => `<span class="chip" data-a="amtSet" data-v="${g}">${g} g${f.serving === g ? ' (Portion)' : ''}</span>`).join('')}</div>
+    <p id="amtPrev" class="center orb" style="font-size:14px;color:var(--gold)"></p>
+    <div class="row mt"><button class="btn ghost grow" data-a="amtBack">Zurück</button><button class="btn primary grow" data-a="amtOk">${pick.mode === 'meal' ? 'Zur Mahlzeit' : 'Eintragen'}</button></div>`,
+    pick.mode === 'meal' ? () => openMealEditor() : null);
+  amtPreview();
+}
+function amtPreview() {
+  const el = $('#amtPrev'); if (!el || !pick?.sel) return;
+  const g = num($('#amtG').value), m = entryMacros({ g, per: per100(pick.sel) });
+  el.textContent = `${fmt(m.kcal)} kcal · P ${fmt(m.p, 1)} g · K ${fmt(m.c, 1)} g · F ${fmt(m.f, 1)} g`;
+}
+A.amtSet = ({ v }) => { $('#amtG').value = v; amtPreview(); };
+A.amtBack = () => { if (pick.mode === 'meal') { modalOnClose = null; } const mode = pick.mode; A.pickFood({ mode }); };
+A.amtOk = () => {
+  const g = num($('#amtG').value); if (g <= 0) return toast('Bitte eine Menge eingeben.', 'red');
+  const f = pick.sel, per = per100(f), name = f.name + (f.brand ? ` (${f.brand})` : '');
+  // zuletzt verwendet
+  S.recent = [{ ...f }, ...S.recent.filter(r => !(r.name === f.name && r.brand === f.brand))].slice(0, 20);
+  if (pick.mode === 'meal') {
+    mealDraft.items.push({ name, g, per });
+    modalOnClose = null; pick = null; openMealEditor();
+  } else {
+    modalOnClose = null; closeModal(); pick = null; addEntry(name, g, per);
+  }
+};
+
+/* --- Barcode-Scanner (Chrome/Android) --- */
+let scanStream = null;
+A.scan = async () => {
+  openModal(`<div class="win-title">BARCODE SCANNEN</div><div class="scanner"><video id="scanV" playsinline muted></video></div>
+    <p id="scanMsg" class="center sub">Kamera wird gestartet…</p><button class="btn ghost block" data-a="close">Abbrechen</button>`, stopScan);
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    const v = $('#scanV'); v.srcObject = scanStream; await v.play();
+    $('#scanMsg').textContent = 'Barcode in den Rahmen halten.';
+    const det = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] });
+    const loop = async () => {
+      if (!scanStream) return;
+      try {
+        const codes = await det.detect(v);
+        if (codes.length) {
+          const code = codes[0].rawValue; stopScan();
+          $('#scanMsg') && ($('#scanMsg').textContent = `Gefunden: ${code} – suche…`);
+          const f = await offBarcode(code).catch(() => null);
+          modalOnClose = null;
+          if (f) { pick = { mode: 'log' }; amountStep(f); }
+          else { closeModal(); toast(`Produkt ${code} nicht gefunden – lege es als eigenes an.`, 'red'); }
+          return;
+        }
+      } catch (e) { /* weiter */ }
+      setTimeout(loop, 250);
+    };
+    loop();
+  } catch (e) { $('#scanMsg') && ($('#scanMsg').textContent = 'Kamera nicht verfügbar (Berechtigung oder HTTPS fehlt).'); }
+};
+function stopScan() { scanStream?.getTracks().forEach(t => t.stop()); scanStream = null; }
+
+/* --- Eigene Lebensmittel --- */
+A.newFood = ({ from }) => {
+  const back = from === 'pick' ? pick?.mode : null;
+  openModal(`<div class="win-title">EIGENES LEBENSMITTEL</div>
+    <label class="lbl">Name</label><input id="nfName" class="input" placeholder="z. B. Omas Lasagne" value="${esc(pick?.q || '')}">
+    <label class="lbl">Angaben beziehen sich auf</label>
+    <div class="seg" id="nfBasis"><button class="on" data-a="nfBasis" data-v="100">100 g</button><button data-a="nfBasis" data-v="portion">1 Portion</button></div>
+    <label class="lbl">Portionsgröße (g, optional)</label><input id="nfServ" class="input" inputmode="decimal" placeholder="z. B. 350">
+    <div class="grid2">
+      <div><label class="lbl">kcal</label><input id="nfK" class="input" inputmode="decimal"></div>
+      <div><label class="lbl">Protein (g)</label><input id="nfP" class="input" inputmode="decimal"></div>
+      <div><label class="lbl">Kohlenhydrate (g)</label><input id="nfC" class="input" inputmode="decimal"></div>
+      <div><label class="lbl">Fett (g)</label><input id="nfF" class="input" inputmode="decimal"></div>
+    </div>
+    <div class="row mt"><button class="btn ghost grow" data-a="close">Abbrechen</button><button class="btn primary grow" data-a="nfSave" data-back="${back || ''}">Speichern</button></div>`,
+    back === 'meal' ? () => openMealEditor() : null);
+  A.newFood.basis = '100';
+};
+A.nfBasis = ({ v }, el) => { A.newFood.basis = v; el.parentNode.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === el)); };
+A.nfSave = ({ back }) => {
+  const name = $('#nfName').value.trim(); if (!name) return toast('Name fehlt.', 'red');
+  const serving = num($('#nfServ').value) || null;
+  let k = num($('#nfK').value), p = num($('#nfP').value), c = num($('#nfC').value), f = num($('#nfF').value);
+  if (A.newFood.basis === 'portion') {
+    if (!serving) return toast('Für Angaben pro Portion bitte Portionsgröße eintragen.', 'red');
+    const m = 100 / serving; k *= m; p *= m; c *= m; f *= m;
+  }
+  const food = { id: uid(), name, kcal: k, p, c, f, serving, src: 'own' };
+  S.foods.push(food); save();
+  toast(`Gespeichert: ${name}`);
+  if (back) { pick = { mode: back, q: '', off: [] }; amountStep(food); } else { closeModal(); render(); }
+};
+
+/* --- Mahlzeiten (Favoriten) --- */
+let mealDraft = null;
+A.newMeal = () => { mealDraft = { id: null, name: '', items: [] }; openMealEditor(); };
+A.mealFromDay = () => { const d = day(foodDate); mealDraft = { id: null, name: '', items: d.food.map(e => ({ name: e.name, g: e.g, per: { ...e.per } })) }; openMealEditor(); };
+A.editMeal = ({ id }) => { const m = S.meals.find(x => x.id === id); mealDraft = JSON.parse(JSON.stringify(m)); openMealEditor(); };
+function openMealEditor() {
+  const t = sumItems(mealDraft.items);
+  openModal(`<div class="win-title">MAHLZEIT ${mealDraft.id ? 'BEARBEITEN' : 'ERSTELLEN'}</div>
+    <label class="lbl">Name</label><input class="input" data-md="name" value="${esc(mealDraft.name)}" placeholder="z. B. Protein-Frühstück">
+    <label class="lbl">Zutaten</label>
+    ${mealDraft.items.map((it, i) => `<div class="food-item"><div class="grow"><div class="fn">${esc(it.name)}</div>
+      <div class="fm">${fmt(entryMacros(it).kcal)} kcal · P ${fmt(entryMacros(it).p, 1)}</div></div>
+      <input class="input" style="width:80px" inputmode="decimal" data-md="items.${i}.g" value="${it.g}"><span class="sub">g</span>
+      <button class="x" data-a="mdDel" data-i="${i}">✕</button></div>`).join('') || '<p class="empty">Noch keine Zutaten.</p>'}
+    <button class="btn block mt" data-a="pickFood" data-mode="meal">+ Zutat hinzufügen</button>
+    <p class="center orb" id="mdTot" style="font-size:14px;color:var(--gold)">${fmt(t.kcal)} kcal · P ${fmt(t.p)} · K ${fmt(t.c)} · F ${fmt(t.f)}</p>
+    <div class="row mt">
+      ${mealDraft.id ? '<button class="btn red" data-a="mdRemove">Löschen</button>' : ''}
+      <button class="btn ghost grow" data-a="close">Abbrechen</button><button class="btn primary grow" data-a="mdSave">Speichern</button></div>`);
+}
+A.mdDel = ({ i }) => { mealDraft.items.splice(+i, 1); openMealEditor(); };
+A.mdSave = () => {
+  if (!mealDraft.name.trim()) return toast('Bitte einen Namen vergeben.', 'red');
+  if (!mealDraft.items.length) return toast('Mindestens eine Zutat hinzufügen.', 'red');
+  mealDraft.items = mealDraft.items.filter(i => i.g > 0);
+  if (mealDraft.id) S.meals = S.meals.map(m => m.id === mealDraft.id ? mealDraft : m);
+  else { mealDraft.id = uid(); S.meals.push(mealDraft); }
+  toast(`Mahlzeit gespeichert: ${mealDraft.name}`);
+  mealDraft = null; save(); closeModal(); render();
+};
+A.mdRemove = () => { const id = mealDraft.id; confirmBox('Mahlzeit löschen?', 'Der Favorit wird entfernt.', () => { S.meals = S.meals.filter(m => m.id !== id); mealDraft = null; save(); render(); }, 'red'); };
+A.logMeal = ({ id }) => {
+  const m = S.meals.find(x => x.id === id);
+  openModal(`<div class="win-title">${esc(m.name.toUpperCase())}</div><p class="center sub">Portion wählen</p>
+    <div class="grid4">${[0.5, 1, 1.5, 2].map(f => `<button class="btn ${f === 1 ? 'primary' : ''}" data-a="logMealF" data-id="${id}" data-f="${f}">${fmt(f, 1)}×</button>`).join('')}</div>
+    <button class="btn ghost block mt" data-a="close">Abbrechen</button>`);
+};
+A.logMealF = ({ id, f }) => {
+  const m = S.meals.find(x => x.id === id), t = sumItems(m.items), g = t.g * num(f);
+  const per = { kcal: t.kcal / t.g * 100, p: t.p / t.g * 100, c: t.c / t.g * 100, f: t.f / t.g * 100 };
+  closeModal(); addEntry(`★ ${m.name}${num(f) !== 1 ? ` (${fmt(num(f), 1)}×)` : ''}`, Math.round(g), per);
+};
+
+/* ---------------- View: Log ---------------- */
+function vLog() {
+  const cells = [];
+  const d = new Date(); d.setDate(d.getDate() - 34);
+  for (let i = 0; i < 35; i++) {
+    const k = dk(d), dd = S.days[k], isT = k === today();
+    const st = dd?.flags.rest ? 'rest' : dd?.flags.questsDone ? 'done' : isT ? 'today' : (k < S.firstDay ? 'none' : 'miss');
+    cells.push(`<div title="${deDate(k)}" style="aspect-ratio:1;border-radius:3px;border:1px solid ${isT ? 'var(--cyan)' : 'transparent'};background:${{ rest: 'rgba(127,227,255,.35)', done: 'rgba(61,255,168,.6)', miss: 'rgba(255,59,92,.45)', today: 'rgba(47,125,255,.15)', none: 'rgba(255,255,255,.04)' }[st]}"></div>`);
+    d.setDate(d.getDate() + 1);
+  }
+  return `
+  <section class="sys-window">
+    <div class="win-title">QUEST-KALENDER</div>
+    <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:5px">${cells.join('')}</div>
+    <div class="row wrap mt sub" style="gap:12px"><span>🟩 erfüllt</span><span>🟥 verpasst</span><span>🟦 Ruhetag</span></div>
+  </section>
+  <section class="sys-window">
+    <div class="win-title">AUFZEICHNUNGEN</div>
+    <div class="kv">
+      <b>GESAMT-XP</b><span>${fmt(S.player.totalXp)}</span>
+      <b>DUNGEONS</b><span>${S.workouts.length}</span>
+      <b>BOSSE</b><span>${S.stats.bosses}</span>
+      <b>BESTE SERIE</b><span>${S.stats.bestStreak} Tage</span>
+      <b>QUEST-TAGE</b><span>${S.stats.questDays}</span>
+      <b>STRAFZONEN</b><span>${S.stats.penaltiesCleared} überlebt</span>
+    </div>
+  </section>
+  <section class="sys-window">
+    <div class="win-title">SYSTEM-LOG</div>
+    ${S.log.slice(0, 120).map(l => `<div class="logline ${l.cls}"><time>${new Date(l.t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</time>${esc(l.msg)}</div>`).join('') || '<p class="empty">Leer.</p>'}
+  </section>`;
+}
+
+/* ---------------- Einstellungen ---------------- */
+A.settingsQuests = () => A.settings({ focus: 'quests' });
+A.settings = ({ focus } = {}) => {
+  const s = S.settings;
+  const inp = (path, label, val, mode = 'decimal') => `<div><label class="lbl">${label}</label><input class="input" inputmode="${mode}" data-s="${path}" ${mode === 'text' ? '' : 'data-num="1"'} value="${esc(val)}"></div>`;
+  openModal(`<div class="win-title">SYSTEM-EINSTELLUNGEN</div>
+    <label class="lbl">Spielername</label><input class="input" data-s="@name" value="${esc(S.player.name)}">
+    <div class="grid2">${inp('weight', 'Körpergewicht (kg)', s.weight)}${inp('penaltyXp', 'XP-Verlust pro verpasstem Tag', s.penaltyXp, 'numeric')}</div>
+    <h3 class="mt" style="font-size:13px;color:var(--cyan)">ERNÄHRUNGSZIELE</h3>
+    <div class="grid2">${inp('kcal', 'Kalorien (kcal)', s.kcal, 'numeric')}${inp('protein', 'Protein (g)', s.protein, 'numeric')}${inp('carbs', 'Kohlenhydrate (g)', s.carbs, 'numeric')}${inp('fat', 'Fett (g)', s.fat, 'numeric')}</div>
+    <button class="btn sm ghost mt" data-a="suggestProtein">Protein = 2 g pro kg Körpergewicht</button>
+    <h3 id="qsHead" class="mt" style="font-size:13px;color:var(--cyan)">TÄGLICHE QUESTS</h3>
+    <p class="sub">Name, Ziel, Einheit, Schrittweite der Buttons. Gleiche Namen wie Übungen werden automatisch gezählt.</p>
+    ${s.quests.map((q, i) => q.auto ? `<div class="food-item"><span class="grow">${esc(q.name)} <span class="sub">(automatisch aus Ernährung)</span></span><button class="x" data-a="qDel" data-i="${i}">✕</button></div>` : `
+      <div class="grid4" style="grid-template-columns:2fr 1fr 1fr 1fr auto;margin-top:6px">
+        <input class="input" data-s="quests.${i}.name" value="${esc(q.name)}">
+        <input class="input" inputmode="decimal" data-s="quests.${i}.target" data-num="1" value="${q.target}">
+        <input class="input" data-s="quests.${i}.unit" value="${esc(q.unit)}">
+        <input class="input" inputmode="decimal" data-s="quests.${i}.step" data-num="1" value="${q.step}">
+        <button class="x" data-a="qDel" data-i="${i}">✕</button></div>`).join('')}
+    <div class="row mt"><button class="btn sm grow" data-a="qNew">+ Quest</button>${s.quests.some(q => q.auto) ? '' : '<button class="btn sm ghost grow" data-a="qProtein">+ Protein-Quest</button>'}</div>
+    <p class="sub">Änderungen gelten sofort. Neue Quests ab heute.</p>
+    <h3 class="mt" style="font-size:13px;color:var(--cyan)">DATEN</h3>
+    <p class="sub">Alle Daten liegen nur auf diesem Gerät. Erstelle regelmäßig ein Backup.</p>
+    <div class="row wrap">
+      <button class="btn sm" data-a="exportData">⤓ Backup exportieren</button>
+      <label class="btn sm">⤒ Backup importieren<input type="file" accept="application/json" id="importFile" hidden></label>
+      <button class="btn sm red" data-a="resetAll">Alles zurücksetzen</button>
+    </div>
+    <button class="btn primary block mt" data-a="close">Fertig</button>`, () => { evaluateQuests(); save(); render(); });
+  if (focus === 'quests') setTimeout(() => $('#qsHead')?.scrollIntoView({ block: 'start' }), 50);
+};
+A.suggestProtein = () => { S.settings.protein = Math.round(S.settings.weight * 2); save(); A.settings({}); };
+A.qNew = () => { S.settings.quests.push({ id: uid(), name: 'Neue Quest', target: 10, unit: 'Wdh.', step: 1 }); save(); A.settings({ focus: 'quests' }); };
+A.qProtein = () => { S.settings.quests.push({ id: 'qp', name: 'Proteinziel', target: 0, unit: 'g', auto: 'protein' }); save(); A.settings({ focus: 'quests' }); };
+A.qDel = ({ i }) => { S.settings.quests.splice(+i, 1); save(); A.settings({ focus: 'quests' }); };
+A.exportData = () => {
+  const blob = new Blob([JSON.stringify(S, null, 1)], { type: 'application/json' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `ascend-backup-${today()}.json`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+A.resetAll = () => confirmBox('Wirklich alles löschen?', 'Level, Trainings, Ernährung und Einstellungen werden unwiderruflich gelöscht. Exportiere vorher ein Backup.', () => {
+  localStorage.removeItem(KEY); S = defaultState(); S.firstDay = today(); save(); render(); intro();
+}, 'red');
+document.addEventListener('change', e => {
+  if (e.target.id === 'importFile' && e.target.files[0]) {
+    const r = new FileReader();
+    r.onload = () => {
+      try { const d = JSON.parse(r.result); if (!d.v || !d.player) throw 0; localStorage.setItem(KEY, JSON.stringify(d)); S = load(); modalOnClose = null; closeModal(); render(); toast('Backup importiert.'); }
+      catch { toast('Ungültige Backup-Datei.', 'red'); }
+    };
+    r.readAsText(e.target.files[0]);
+  }
+  if (e.target.dataset.redraw && S.draft) { save(); redrawDraft(); }
+});
+
+/* ---------------- Globale Event-Delegation ---------------- */
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-a]'); if (!el) return;
+  const fn = A[el.dataset.a]; if (fn) fn({ ...el.dataset }, el, e);
+});
+document.addEventListener('input', e => {
+  const el = e.target, ds = el.dataset;
+  if (ds.d && S.draft) { setPath(S.draft, ds.d, el.value); clearTimeout(save.t); save.t = setTimeout(save, 400); }
+  else if (ds.md && mealDraft) {
+    setPath(mealDraft, ds.md, ds.md.endsWith('.g') ? num(el.value) : el.value);
+    const t = sumItems(mealDraft.items); const tot = $('#mdTot'); if (tot) tot.textContent = `${fmt(t.kcal)} kcal · P ${fmt(t.p)} · K ${fmt(t.c)} · F ${fmt(t.f)}`;
+  }
+  else if (ds.s) {
+    if (ds.s === '@name') S.player.name = el.value.trim();
+    else setPath(S.settings, ds.s, ds.num ? num(el.value) : el.value);
+    save();
+  }
+  else if (el.id === 'pickQ' && pick) {
+    pick.q = el.value; pick.off = []; pick.err = ''; drawPick();
+    const q = pick.q;
+    clearTimeout(offTimer); if (q.trim().length >= 3) offTimer = setTimeout(() => { if (pick && pick.q === q) offSearch(q); }, 900);
+  }
+  else if (el.id === 'amtG') amtPreview();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.id === 'pickQ' && pick) { clearTimeout(offTimer); offSearch(pick.q); }
+  if (e.key === 'Enter' && e.target.id === 'npIn') A.npOk();
+  if (e.key === 'Enter' && e.target.id === 'amtG') A.amtOk();
+  if (e.key === 'Escape' && !$('#modal').classList.contains('hidden') && S.player.name) closeModal();
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+
+/* ---------------- Start ---------------- */
+function intro() {
+  openModal(`<div class="win-title">[ BENACHRICHTIGUNG ]</div>
+    <p class="center" style="font-size:18px">Du hast die Bedingungen erfüllt, um <b style="color:var(--cyan)">Spieler</b> zu werden.</p>
+    <p class="center sub">Erfülle tägliche Quests, betritt Dungeons und versorge deinen Körper, um aufzusteigen. Wer die tägliche Quest ignoriert, landet in der Strafzone.</p>
+    <label class="lbl">Wie lautet dein Name, Spieler?</label>
+    <input id="introName" class="input" placeholder="Name" autocomplete="off">
+    <button class="btn primary block mt" data-a="introOk">Annehmen</button>`);
+  setTimeout(() => $('#introName')?.focus(), 80);
+}
+A.introOk = () => {
+  const n = $('#introName').value.trim(); if (!n) return toast('Bitte einen Namen eingeben.', 'red');
+  S.player.name = n; S.firstDay = S.firstDay || today(); S.lastCheck = today();
+  log(`Spieler „${n}“ registriert. Das System ist aktiv.`, 'green');
+  save(); closeModal(); render();
+  setTimeout(() => toast('Tipp: Ziele & Quests unter Status → System-Einstellungen anpassen.'), 600);
+};
+
+S.firstDay = S.firstDay || today();
+render();
+if (!S.player.name) intro();
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
