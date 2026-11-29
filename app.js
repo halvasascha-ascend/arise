@@ -2,7 +2,15 @@
 /* ============================================================
    ARISE · RealLife Leveling (PWA, Daten lokal)
    ============================================================ */
-const KEY = 'ascend.v1';
+const KEY = 'arise.v1';
+// Übernahme aus dem früheren Speichernamen (vor der Umbenennung in ARISE)
+(() => { try {
+  for (const suf of ['', '.beforeImport']) {
+    const old = localStorage.getItem('ascend.v1' + suf);
+    if (old !== null && localStorage.getItem(KEY + suf) === null) localStorage.setItem(KEY + suf, old);
+    if (old !== null) localStorage.removeItem('ascend.v1' + suf);
+  }
+} catch (e) { /* Speicher nicht verfügbar */ } })();
 const $ = s => document.querySelector(s);
 const pad = n => String(n).padStart(2, '0');
 const dk = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -46,7 +54,11 @@ function migrate(s) {
   return s;
 }
 let S = load();
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Speichern fehlgeschlagen', 'red'); } }
+function save(opts = {}) {
+  if (!opts.fromCloud && S.cloud && S.cloud.userId) S.cloud.dirty = true;
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('Speichern fehlgeschlagen', 'red'); }
+  if (!opts.fromCloud && typeof Cloud !== 'undefined') Cloud.schedule();
+}
 function day(k = today()) { return S.days[k] || (S.days[k] = { q: {}, food: [], flags: {} }); }
 function log(msg, cls = '') { S.log.unshift({ t: Date.now(), msg, cls }); if (S.log.length > 400) S.log.length = 400; }
 
@@ -60,6 +72,7 @@ function gainXP(n, reason, opts = {}) {
   if (n <= 0) return 0;
   const P = S.player;
   P.xp += n; P.totalXp += n;
+  S.xpDays = S.xpDays || {}; S.xpDays[today()] = (S.xpDays[today()] || 0) + n;
   let ups = 0;
   while (P.xp >= xpNeed(P.level)) { P.xp -= xpNeed(P.level); P.level++; P.points += 3; ups++; }
   log(`+${n} XP · ${reason}${halved ? ' (Strafzone −50 %)' : ''}`, 'gold');
@@ -74,6 +87,7 @@ function gainXP(n, reason, opts = {}) {
 function loseXP(n, reason) {
   const P = S.player; const lost = Math.min(P.xp, n);
   P.xp -= lost; P.totalXp = Math.max(0, P.totalXp - lost);
+  S.xpDays = S.xpDays || {}; S.xpDays[today()] = (S.xpDays[today()] || 0) - lost;
   log(`−${lost} XP · ${reason}`, 'red');
   return lost;
 }
@@ -222,7 +236,7 @@ function vStatus() {
   const statRow = k => `<div class="stat"><span class="name">${STAT_NAMES[k]}</span><span class="row"><span class="val">${Math.floor(st[k])}</span>${P.points ? `<button class="plus" data-a="stat" data-k="${k}">+</button>` : ''}</span></div>`;
   const unlocked = ACHIEVEMENTS.filter(a => S.achievements[a.id]);
   const locked = ACHIEVEMENTS.filter(a => !S.achievements[a.id]);
-  return backupReminder() + `
+  return (typeof Cloud !== 'undefined' ? Cloud.statusHtml() : '') + backupReminder() + `
   <section class="sys-window">
     <div class="win-title">STATUS</div>
     <div class="player-head">
@@ -271,6 +285,7 @@ function vStatus() {
   </div>`;
 }
 function backupReminder() {
+  if (typeof Cloud !== 'undefined' && Cloud.isSynced()) return '';
   const hasData = S.workouts.length || Object.keys(S.days).length > 2;
   if (!hasData) return '';
   const days = S.lastBackup ? Math.floor((Date.now() - S.lastBackup) / 864e5) : null;
@@ -1021,7 +1036,7 @@ A.qProtein = () => { S.settings.quests.push({ id: 'qp', name: 'Proteinziel', tar
 A.qDel = ({ i }) => { S.settings.quests.splice(+i, 1); save(); A.settings({ focus: 'quests' }); };
 /* ---------------- Backup: Export / Teilen / Import ---------------- */
 const backupName = () => `arise-backup-${today()}.json`;
-function backupJson() { return JSON.stringify({ ...S, app: 'ARISE', exportedAt: new Date().toISOString() }); }
+function backupJson() { return JSON.stringify({ ...S, cloud: undefined, app: 'ARISE', exportedAt: new Date().toISOString() }); }
 function backupDone(how) { S.lastBackup = Date.now(); log(`Backup erstellt (${how}).`, 'green'); save(); toast('Backup erstellt ✔'); A.backup(); render(); }
 function canShareFiles() {
   try { return !!(navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'x.json', { type: 'application/json' })] })); } catch { return false; }
@@ -1068,7 +1083,8 @@ function importBackup(text) {
   confirmBox('Backup wiederherstellen?', `Backup vom ${when}: ${summaryOf(d)}. Deine aktuellen Daten (${summaryOf(S)}) werden ersetzt.`, () => {
     localStorage.setItem(KEY + '.beforeImport', JSON.stringify(S)); // Sicherheitskopie
     delete d.app; delete d.exportedAt;
-    localStorage.setItem(KEY, JSON.stringify(d)); S = load(); S.lastCheck = S.lastCheck || today();
+    const keepCloud = S.cloud; delete d.cloud;
+    localStorage.setItem(KEY, JSON.stringify(d)); S = load(); S.lastCheck = S.lastCheck || today(); if (keepCloud) S.cloud = keepCloud;
     log('Backup wiederhergestellt.', 'green'); save(); render(); toast('Backup wiederhergestellt ✔');
   }, 'red');
 }
@@ -1076,8 +1092,8 @@ A.undoImport = () => confirmBox('Import rückgängig machen?', 'Der Stand vor de
   const prev = localStorage.getItem(KEY + '.beforeImport'); if (!prev) return;
   localStorage.setItem(KEY, prev); localStorage.removeItem(KEY + '.beforeImport'); S = load(); render(); toast('Vorheriger Stand wiederhergestellt.');
 }, 'red');
-A.resetAll = () => confirmBox('Wirklich alles löschen?', 'Level, Trainings, Ernährung und Einstellungen werden unwiderruflich gelöscht. Exportiere vorher ein Backup.', () => {
-  localStorage.removeItem(KEY); S = defaultState(); S.firstDay = today(); save(); render(); intro();
+A.resetAll = () => confirmBox('Wirklich alles löschen?', 'Level, Trainings, Ernährung und Einstellungen werden unwiderruflich gelöscht – mit Konto auch in der Cloud. Exportiere vorher ein Backup.', () => {
+  const keepCloud = S.cloud; localStorage.removeItem(KEY); S = defaultState(); S.firstDay = today(); if (keepCloud) S.cloud = keepCloud; save(); render(); intro();
 }, 'red');
 document.addEventListener('change', e => {
   if (e.target.id === 'importFile' && e.target.files[0]) {
@@ -1133,7 +1149,8 @@ function intro() {
     <p class="center sub">Erfülle tägliche Quests, betritt Dungeons und versorge deinen Körper, um aufzusteigen. Wer die tägliche Quest ignoriert, landet in der Strafzone.</p>
     <label class="lbl">Wie lautet dein Name, Spieler?</label>
     <input id="introName" class="input" placeholder="Name" autocomplete="off">
-    <button class="btn primary block mt" data-a="introOk">Annehmen</button>`);
+    <button class="btn primary block mt" data-a="introOk">Annehmen</button>
+    ${typeof Cloud !== 'undefined' && Cloud.configured() ? '<button class="btn ghost block mt" data-a="authOpen" data-v="login">☁ Ich habe schon ein Konto – anmelden</button>' : ''}`);
   setTimeout(() => $('#introName')?.focus(), 80);
 }
 A.introOk = () => {
@@ -1146,6 +1163,7 @@ A.introOk = () => {
 
 S.firstDay = S.firstDay || today();
 render();
+if (typeof Cloud !== 'undefined') Cloud.init();
 if (!S.player.name) intro();
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

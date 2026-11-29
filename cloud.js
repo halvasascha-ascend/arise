@@ -1,0 +1,424 @@
+'use strict';
+/* ============================================================
+   ARISE Cloud: Konto, Profil(bild), Spielstand-Sync, Gilde
+   Backend: Supabase (Einrichtung: supabase/setup.sql)
+   Die App bleibt "local-first": ohne Konto oder offline funktioniert alles lokal.
+   ============================================================ */
+const CLOUD_URL = 'https://ymyuxqmyxekwhebcbgxh.supabase.co';
+const CLOUD_KEY = 'sb_publishable_USZg0jiCPQRbXQY1OkgDEQ_H3z2Tbys';  // öffentlich (publishable) – Schutz über RLS
+
+const Cloud = (() => {
+  const APP_URL = location.origin + location.pathname.replace(/index\.html$/, '');
+  const GUILD_CACHE = 'arise.guildCache';
+  let sb = null, user = null, profile = null;
+  let status = 'off';            // off | syncing | pending | idle | offline | error | conflict
+  let lastSync = 0, lastError = '', pushTimer = null, pushing = false, conflictRow = null;
+  let guild = [], guildAt = 0, guildMode = 'total';
+  try { guild = JSON.parse(localStorage.getItem(GUILD_CACHE) || '[]'); } catch { guild = []; }
+
+  const configured = () => !!(CLOUD_URL && CLOUD_KEY && window.supabase);
+  const hasProgress = s => !!(s && s.player && s.player.name && ((s.workouts || []).length || (s.player.totalXp || 0) > 0 || Object.keys(s.days || {}).length > 1));
+  const ago = t => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'gerade eben' : m < 60 ? `vor ${m} Min.` : `vor ${Math.round(m / 60)} Std.`; };
+  const initials = n => (n || '?').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  const errText = e => {
+    const m = (e && (e.message || e.error_description || String(e))) || 'Unbekannter Fehler';
+    if (/Invalid login credentials/i.test(m)) return 'E-Mail oder Passwort falsch.';
+    if (/Email not confirmed/i.test(m)) return 'Bitte zuerst den Bestätigungslink in deiner E-Mail öffnen.';
+    if (/already registered|already exists/i.test(m)) return 'Für diese E-Mail gibt es schon ein Konto – bitte anmelden.';
+    if (/Password should be at least/i.test(m)) return 'Das Passwort muss mindestens 6 Zeichen haben.';
+    if (/rate limit|too many/i.test(m)) return 'Zu viele Versuche – bitte ein paar Minuten warten.';
+    if (/Failed to fetch|NetworkError|network/i.test(m)) return 'Keine Verbindung zum Server.';
+    return m;
+  };
+
+  /* ---------------- Start & Anmeldestatus ---------------- */
+  function init() {
+    if (!configured()) return;
+    sb = window.supabase.createClient(CLOUD_URL, CLOUD_KEY, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'arise.auth' }
+    });
+    sb.auth.onAuthStateChange((event, session) => {
+      // Keine Supabase-Aufrufe direkt im Callback (Deadlock-Gefahr) → setTimeout
+      if (event === 'PASSWORD_RECOVERY') setTimeout(newPasswordModal, 0);
+      const u = session ? session.user : null;
+      if ((u && u.id) !== (user && user.id)) {
+        user = u;
+        if (user) setTimeout(afterLogin, 0);
+        else { profile = null; status = 'off'; render(); }
+      }
+    });
+    addEventListener('online', () => { if (user && S.cloud && S.cloud.dirty) push(); });
+    document.addEventListener('visibilitychange', () => {
+      if (!user) return;
+      if (document.hidden) { if (S.cloud && S.cloud.dirty) { clearTimeout(pushTimer); push(); } }
+      else { reconcile().catch(() => {}); refreshGuild(); }
+    });
+  }
+
+  async function afterLogin() {
+    status = 'syncing'; chip();
+    try {
+      await loadProfile();
+      await reconcile();
+      if (!S.player.name) { S.player.name = profile?.name || user.user_metadata?.name || ''; save(); }
+      if (!S.player.name) intro();
+      refreshGuild(true);
+    } catch (e) { status = navigator.onLine ? 'error' : 'offline'; lastError = errText(e); }
+    render();
+  }
+
+  async function loadProfile() {
+    const { data, error } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+    if (error) throw error;
+    if (data) profile = data;
+    else {
+      const name = (S.player.name || user.user_metadata?.name || 'Spieler').slice(0, 30);
+      const ins = await sb.from('profiles').insert({ id: user.id, name }).select().single();
+      if (ins.error) throw ins.error;
+      profile = ins.data;
+    }
+    S.profile = S.profile || {};
+    if (!S.profile.avatarUrl && profile.avatar_url) S.profile.avatarUrl = profile.avatar_url;
+    if (!S.profile.motto && profile.motto) S.profile.motto = profile.motto;
+  }
+
+  /* ---------------- Spielstand abgleichen ---------------- */
+  async function reconcile() {
+    if (!user) return;
+    const { data: row, error } = await sb.from('saves').select('data,updated_at').eq('user_id', user.id).maybeSingle();
+    if (error) throw error;
+    const meta = S.cloud || {};
+    const mine = meta.userId === user.id;
+    if (!row) { attach(null); return push(true); }                       // erstes Mal: Gerätestand hochladen
+    if (mine) {
+      if (row.updated_at === meta.syncedAt) { if (meta.dirty) return push(); status = 'idle'; lastSync = lastSync || Date.now(); return chip(); }
+      if (!meta.dirty) return adopt(row);                                // anderes Gerät war neuer
+      return conflict(row);                                              // beide geändert
+    }
+    if (!hasProgress(S)) return adopt(row);                              // leeres Gerät → Cloud laden
+    return conflict(row, true);                                          // Gerät hat fremde/unverbundene Daten
+  }
+  function attach(syncedAt) { S.cloud = { userId: user.id, syncedAt, dirty: true }; }
+  function adopt(row) {
+    if (hasProgress(S) && !(S.cloud && S.cloud.userId === user.id)) localStorage.setItem(KEY + '.beforeCloud', JSON.stringify(S));
+    const d = row.data || {};
+    d.cloud = { userId: user.id, syncedAt: row.updated_at, dirty: false };
+    localStorage.setItem(KEY, JSON.stringify(d));
+    S = load();
+    status = 'idle'; lastSync = Date.now(); conflictRow = null;
+    toast('☁ Spielstand aus der Cloud geladen');
+    render();
+  }
+  function conflict(row, foreign) {
+    status = 'conflict'; conflictRow = row; chip();
+    const when = new Date(row.updated_at).toLocaleString('de-DE');
+    openModal(`<div class="win-title">☁ ZWEI SPIELSTÄNDE</div>
+      <p class="center sub">${foreign ? 'Auf diesem Gerät gibt es bereits einen Spielstand, und in deinem Konto liegt ein anderer.' : 'Dein Spielstand wurde auf einem anderen Gerät geändert, während hier auch gespielt wurde.'} Welcher soll gelten?</p>
+      <div class="box-choice" data-a="cloudTake">
+        <b>☁ Cloud-Spielstand laden</b><span>Stand vom ${esc(when)}<br>${esc(summaryOf(row.data))}</span></div>
+      <div class="box-choice" data-a="cloudKeep">
+        <b>📱 Diesen Gerätestand behalten</b><span>${esc(summaryOf(S))}<br>überschreibt den Cloud-Stand</span></div>
+      <p class="sub center">Der nicht gewählte Stand wird als Sicherheitskopie auf diesem Gerät aufbewahrt.</p>`);
+  }
+  A.cloudTake = () => { if (!conflictRow) return; localStorage.setItem(KEY + '.beforeCloud', JSON.stringify(S)); modalOnClose = null; closeModal(); adopt(conflictRow); };
+  A.cloudKeep = () => {
+    if (!conflictRow) return;
+    localStorage.setItem(KEY + '.cloudCopy', JSON.stringify(conflictRow.data));
+    attach(conflictRow.updated_at); const row = conflictRow; conflictRow = null;
+    modalOnClose = null; closeModal(); save(); push(true, row.updated_at);
+  };
+
+  function schedule() {
+    if (!user || !S.cloud) return;
+    if (status !== 'conflict') { status = navigator.onLine ? 'pending' : 'offline'; chip(); }
+    clearTimeout(pushTimer); pushTimer = setTimeout(() => push(), 4000);
+  }
+  async function push(force, expect) {
+    if (!user || !S.cloud) return;
+    if (pushing) { clearTimeout(pushTimer); pushTimer = setTimeout(() => push(force), 1500); return; }
+    if (!navigator.onLine) { status = 'offline'; return chip(); }
+    if (status === 'conflict' && !force) return;
+    pushing = true; status = 'syncing'; chip();
+    try {
+      // Wurde die Cloud inzwischen von einem anderen Gerät geändert?
+      const cur = await sb.from('saves').select('updated_at').eq('user_id', user.id).maybeSingle();
+      if (cur.error) throw cur.error;
+      const base = expect || S.cloud.syncedAt;
+      if (!force && cur.data && base && cur.data.updated_at !== base) {
+        pushing = false;
+        const full = await sb.from('saves').select('data,updated_at').eq('user_id', user.id).single();
+        if (full.error) throw full.error;
+        return conflict(full.data);
+      }
+      const data = JSON.parse(JSON.stringify({ ...S, cloud: undefined }));
+      const res = await sb.from('saves').upsert({ user_id: user.id, data }).select('updated_at').single();
+      if (res.error) throw res.error;
+      S.cloud.syncedAt = res.data.updated_at; S.cloud.dirty = false;
+      save({ fromCloud: true });
+      await pushProfile();
+      status = 'idle'; lastSync = Date.now(); lastError = '';
+    } catch (e) {
+      status = navigator.onLine ? 'error' : 'offline'; lastError = errText(e);
+    }
+    pushing = false; chip();
+  }
+  function weekXP() {
+    const ws = weekStart(today());
+    return Object.entries(S.xpDays || {}).reduce((a, [k, v]) => a + (weekStart(k) === ws ? v : 0), 0);
+  }
+  async function pushProfile() {
+    const P = S.player;
+    const row = {
+      id: user.id, name: (P.name || 'Spieler').slice(0, 30), motto: ((S.profile && S.profile.motto) || '').slice(0, 80),
+      level: P.level, rank: rankOf(P.level), title: P.title || '', total_xp: Math.round(P.totalXp),
+      week_xp: Math.round(weekXP()), week_start: weekStart(today()), streak: S.stats.streak, best_streak: S.stats.bestStreak,
+      bosses: S.stats.bosses, dungeons: S.workouts.length, penalty: !!S.penalty
+    };
+    if (S.profile && S.profile.avatarUrl) row.avatar_url = S.profile.avatarUrl;
+    const { data, error } = await sb.from('profiles').upsert(row).select().single();
+    if (error) throw error;
+    profile = data;
+    const me = guild.find(g => g.id === user.id); if (me) Object.assign(me, data);
+  }
+
+  /* ---------------- Gilde ---------------- */
+  async function refreshGuild(force) {
+    if (!user || !profile || !profile.guild) { guild = []; return; }
+    if (!force && Date.now() - guildAt < 60000) return;
+    if (!navigator.onLine) return;
+    const { data, error } = await sb.from('profiles')
+      .select('id,name,motto,avatar_url,level,rank,title,total_xp,week_xp,week_start,streak,penalty,updated_at')
+      .eq('guild', profile.guild);
+    if (error) return;
+    guild = data; guildAt = Date.now();
+    try { localStorage.setItem(GUILD_CACHE, JSON.stringify(guild)); } catch { /* voll */ }
+    if (tab === 'status') render();
+  }
+  const GUILD_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  async function setGuild(code) {
+    const { data, error } = await sb.from('profiles').update({ guild: code }).eq('id', user.id).select().single();
+    if (error) throw error;
+    profile = data; guildAt = 0;
+    await refreshGuild(true);
+  }
+  A.guildCreate = async () => {
+    let code = 'ARISE-'; for (let i = 0; i < 6; i++) code += GUILD_CHARS[Math.floor(Math.random() * GUILD_CHARS.length)];
+    try { await setGuild(code); toast(`Gilde gegründet: ${code}`, 'gold'); log(`Gilde gegründet (${code}).`, 'gold'); save(); profileModal(); }
+    catch (e) { toast(errText(e), 'red'); }
+  };
+  A.guildJoin = async () => {
+    const code = ($('#guildCode').value || '').toUpperCase().replace(/\s+/g, '').trim();
+    if (!/^[A-Z0-9-]{4,20}$/.test(code)) return toast('Ungültiger Gilden-Code.', 'red');
+    try {
+      await setGuild(code);
+      const others = guild.filter(g => g.id !== user.id).length;
+      toast(others ? `Gilde beigetreten · ${others} weitere Mitglieder` : 'Beigetreten – noch keine anderen Mitglieder. Code richtig?', others ? 'gold' : 'red');
+      log(`Gilde ${code} beigetreten.`, 'gold'); save(); profileModal();
+    } catch (e) { toast(errText(e), 'red'); }
+  };
+  A.guildLeave = () => confirmBox('Gilde verlassen?', 'Du verschwindest aus der Rangliste. Mit dem Code kannst du jederzeit wieder beitreten.', async () => {
+    try { await setGuild(null); toast('Gilde verlassen.'); render(); } catch (e) { toast(errText(e), 'red'); }
+  }, 'red');
+  A.guildShare = async () => {
+    const text = `⚔️ Tritt meiner ARISE-Gilde bei!\nGilden-Code: ${profile.guild}\nApp: ${APP_URL}`;
+    try { if (navigator.share) return await navigator.share({ text }); } catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.clipboard.writeText(text); toast('Einladung kopiert – in WhatsApp einfügen.'); } catch { toast(profile.guild); }
+  };
+  A.guildMode = ({ v }) => { guildMode = v; render(); };
+  A.guildRefresh = () => { refreshGuild(true); push(); };
+
+  /* ---------------- Profil & Konto ---------------- */
+  function avatarHtml(src, name, size, cls = '') {
+    return src ? `<img class="avatar ${cls}" src="${esc(src)}" style="width:${size}px;height:${size}px" alt="">`
+      : `<span class="avatar ${cls}" style="width:${size}px;height:${size}px;font-size:${Math.round(size / 2.6)}px">${esc(initials(name))}</span>`;
+  }
+  const myAvatar = () => (S.profile && (S.profile.avatar || S.profile.avatarUrl)) || '';
+  function chipText() {
+    if (!configured()) return 'Nur auf diesem Gerät';
+    if (!user) return '☁ Kein Konto – Daten nur auf diesem Gerät';
+    return { syncing: '☁ Synchronisiere…', pending: '☁ Änderungen werden gesendet…', idle: `☁ Gesichert ${lastSync ? ago(lastSync) : ''}`,
+      offline: '☁ Offline – wird später gesendet', error: '⚠ Sync-Fehler – antippen', conflict: '⚠ Zwei Spielstände – antippen', off: '☁ Verbinde…' }[status] || '';
+  }
+  function chip() { document.querySelectorAll('.cloud-chip').forEach(el => { el.textContent = chipText(); el.dataset.st = user ? status : 'local'; }); }
+
+  function statusHtml() {
+    const P = S.player, motto = S.profile && S.profile.motto;
+    let h = `<section class="sys-window profile-card" data-a="profile">
+      ${avatarHtml(myAvatar(), P.name, 64, 'glow')}
+      <div class="grow"><div class="pname">${esc(P.name || 'Spieler')}</div>
+        ${motto ? `<div class="sub pmotto">„${esc(motto)}“</div>` : ''}
+        <div class="cloud-chip" data-st="${user ? status : 'local'}">${chipText()}</div></div>
+      <span style="color:var(--cyan);font-size:20px">›</span></section>`;
+    if (user && profile && profile.guild) h += guildHtml();
+    else if (user) h += `<section class="sys-window center" style="padding:12px"><span class="sub">Noch keine Gilde.</span>
+      <button class="btn sm gold" data-a="profile" style="margin-left:8px">⚔️ Gilde gründen / beitreten</button></section>`;
+    return h;
+  }
+  function guildHtml() {
+    const ws = weekStart(today());
+    const val = g => guildMode === 'week' ? (g.week_start === ws ? g.week_xp : 0) : g.total_xp;
+    const list = [...guild].sort((a, b) => val(b) - val(a));
+    return `<section class="sys-window">
+      <div class="win-title">⚔️ GILDE</div>
+      <div class="row between" style="margin-bottom:8px">
+        <span class="orb" style="font-size:12px;color:var(--gold)">${esc(profile.guild)}</span>
+        <div class="seg" style="width:170px"><button class="${guildMode === 'total' ? 'on' : ''}" data-a="guildMode" data-v="total">Gesamt</button><button class="${guildMode === 'week' ? 'on' : ''}" data-a="guildMode" data-v="week">Woche</button></div>
+      </div>
+      ${list.map((g, i) => `<div class="guild-row ${g.id === user.id ? 'me' : ''}">
+        <span class="gpos ${i === 0 ? 'first' : ''}">${i === 0 ? '👑' : i + 1}</span>
+        ${avatarHtml(g.avatar_url, g.name, 38)}
+        <div class="grow"><div class="gname">${esc(g.name)}${g.penalty ? ' <span title="Strafzone" style="color:var(--red)">⚠</span>' : ''}</div>
+          <div class="sub" style="font-size:12px">${g.title ? esc(g.title) + ' · ' : ''}${g.streak ? `🔥 ${g.streak} · ` : ''}aktiv ${ago(new Date(g.updated_at).getTime())}</div></div>
+        <div class="right"><span class="rank-badge rank-${esc(g.rank)}" style="width:24px;height:24px;font-size:12px">${esc(g.rank)}</span>
+          <div class="orb" style="font-size:11px;margin-top:3px">LV ${g.level}</div></div>
+        <div class="gxp">${fmt(val(g))}<small>XP</small></div>
+      </div>`).join('') || '<p class="empty">Lade Gilde…</p>'}
+      <div class="row mt"><button class="btn sm ghost grow" data-a="guildShare">📨 Brüder einladen</button><button class="btn sm ghost" data-a="guildRefresh">⟳</button></div>
+    </section>`;
+  }
+
+  function profileModal() {
+    const P = S.player, pr = S.profile || {};
+    const acc = !configured() ? '<p class="sub center">Cloud ist noch nicht eingerichtet.</p>'
+      : !user ? `<h3 class="mt" style="font-size:13px;color:var(--cyan)">☁ KONTO</h3>
+        <p class="sub" style="margin-top:4px">Mit einem Konto wird dein Spielstand automatisch online gesichert, du kannst auf mehreren Geräten spielen und mit deinen Brüdern in einer <b>Gilde</b> um den ersten Platz kämpfen.</p>
+        <div class="row"><button class="btn primary grow" data-a="authOpen" data-v="signup">Konto erstellen</button><button class="btn grow" data-a="authOpen" data-v="login">Anmelden</button></div>`
+      : `<h3 class="mt" style="font-size:13px;color:var(--cyan)">☁ KONTO</h3>
+        <div class="kv" style="margin:6px 0"><b>E-MAIL</b><span>${esc(user.email)}</span><b>SYNC</b><span class="cloud-chip" data-st="${status}">${chipText()}</span></div>
+        ${lastError && status === 'error' ? `<p class="warn" style="text-align:left">${esc(lastError)}</p>` : ''}
+        <h3 class="mt" style="font-size:13px;color:var(--cyan)">⚔️ GILDE</h3>
+        ${profile && profile.guild ? `<p style="margin:6px 0">Code: <b class="orb" style="color:var(--gold);font-size:14px">${esc(profile.guild)}</b></p>
+          <div class="row"><button class="btn sm gold grow" data-a="guildShare">📨 Einladen</button><button class="btn sm ghost grow" data-a="guildLeave">Verlassen</button></div>`
+        : `<p class="sub" style="margin:4px 0 8px">Gründe eine Gilde und schick den Code an deine Brüder, oder tritt mit ihrem Code bei.</p>
+          <button class="btn gold block" data-a="guildCreate">⚔️ Neue Gilde gründen</button>
+          <div class="row mt"><input id="guildCode" class="input grow" placeholder="Code, z. B. ARISE-7KQ2XM" autocapitalize="characters"><button class="btn" data-a="guildJoin">Beitreten</button></div>`}
+        <div class="row mt"><button class="btn sm ghost grow" data-a="syncNow">⟳ Jetzt synchronisieren</button><button class="btn sm red grow" data-a="signOut">Abmelden</button></div>`;
+    openModal(`<div class="win-title">PROFIL</div>
+      <div class="center"><label style="cursor:pointer;display:inline-block;position:relative">
+        ${avatarHtml(myAvatar(), P.name, 104, 'glow')}
+        <span class="avatar-edit">📷</span>
+        <input type="file" id="avatarFile" accept="image/*" hidden></label>
+        <div class="sub" style="font-size:12px">Antippen, um ein Profilbild zu wählen${myAvatar() ? ' · <a href="#" data-a="avatarRemove" style="color:var(--red)">entfernen</a>' : ''}</div></div>
+      <label class="lbl">Spielername</label><input class="input" data-s="@name" maxlength="30" value="${esc(P.name)}">
+      <label class="lbl">Motto / Ziel</label><input class="input" id="prMotto" maxlength="80" value="${esc(pr.motto || '')}" placeholder="z. B. 100 kg Bankdrücken bis Sommer">
+      ${acc}
+      <button class="btn primary block mt" data-a="close">Fertig</button>`, () => { save(); render(); });
+  }
+  A.profile = () => { if (status === 'conflict' && conflictRow) return conflict(conflictRow); profileModal(); };
+  A.syncNow = async () => { await push(); await refreshGuild(true); toast(chipText()); profileModal(); };
+  A.avatarRemove = () => { S.profile = { ...(S.profile || {}), avatar: '', avatarUrl: '' }; save(); profileModal(); };
+
+  // Profilbild: quadratisch zuschneiden, verkleinern, lokal + in der Cloud speichern
+  function squareImage(file, size, quality) {
+    return new Promise((res, rej) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => {
+        const c = document.createElement('canvas'); c.width = c.height = size;
+        const s = Math.min(img.width, img.height), ctx = c.getContext('2d');
+        ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, size, size);
+        URL.revokeObjectURL(url);
+        c.toBlob(b => b ? res({ blob: b, dataUrl: size <= 200 ? c.toDataURL('image/jpeg', quality) : null }) : rej(new Error('Bild konnte nicht verarbeitet werden')), 'image/jpeg', quality);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Bildformat wird nicht unterstützt')); };
+      img.src = url;
+    });
+  }
+  async function setAvatar(file) {
+    try {
+      const small = await squareImage(file, 160, 0.8);
+      S.profile = { ...(S.profile || {}), avatar: small.dataUrl };
+      save(); profileModal();
+      if (user) {
+        toast('Profilbild wird hochgeladen…');
+        const big = await squareImage(file, 400, 0.85);
+        const path = `${user.id}/avatar-${Date.now()}.jpg`;
+        const up = await sb.storage.from('avatars').upload(path, big.blob, { contentType: 'image/jpeg', upsert: true });
+        if (up.error) throw up.error;
+        const old = S.profile.avatarUrl;
+        S.profile.avatarUrl = sb.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+        save(); await pushProfile(); guildAt = 0; refreshGuild(true);
+        if (old && old.includes(`/avatars/${user.id}/`)) sb.storage.from('avatars').remove([old.split('/avatars/')[1]]).catch(() => {});
+        toast('Profilbild gespeichert ✔');
+      }
+    } catch (e) { toast(errText(e), 'red'); }
+  }
+  document.addEventListener('change', e => { if (e.target.id === 'avatarFile' && e.target.files[0]) setAvatar(e.target.files[0]); });
+  document.addEventListener('input', e => {
+    if (e.target.id === 'prMotto') { S.profile = { ...(S.profile || {}), motto: e.target.value.slice(0, 80) }; save(); }
+  });
+
+  /* ---------------- Anmelden / Registrieren ---------------- */
+  function authModal(mode) {
+    const signup = mode === 'signup';
+    openModal(`<div class="win-title">${signup ? 'KONTO ERSTELLEN' : 'ANMELDEN'}</div>
+      <div class="seg"><button class="${!signup ? 'on' : ''}" data-a="authOpen" data-v="login">Anmelden</button><button class="${signup ? 'on' : ''}" data-a="authOpen" data-v="signup">Neues Konto</button></div>
+      ${signup ? `<label class="lbl">Spielername</label><input id="auName" class="input" maxlength="30" value="${esc(S.player.name)}" autocomplete="nickname">` : ''}
+      <label class="lbl">E-Mail</label><input id="auEmail" class="input" type="email" autocomplete="email" inputmode="email">
+      <label class="lbl">Passwort ${signup ? '(mind. 6 Zeichen)' : ''}</label><input id="auPw" class="input" type="password" autocomplete="${signup ? 'new-password' : 'current-password'}">
+      <p id="auMsg" class="center" style="min-height:20px;margin:10px 0"></p>
+      <button class="btn primary block" data-a="authGo" data-v="${mode}">${signup ? 'Konto erstellen' : 'Anmelden'}</button>
+      ${!signup ? '<button class="btn sm ghost block mt" data-a="authReset">Passwort vergessen?</button>' : ''}
+      <p class="sub center" style="font-size:13px">${signup && hasProgress(S) ? 'Dein bisheriger Spielstand auf diesem Gerät wird in das neue Konto übernommen.' : 'Ohne Konto funktioniert ARISE wie bisher – nur auf diesem Gerät.'}</p>
+      <button class="btn ghost block" data-a="${S.player.name ? 'close' : 'authBack'}">Abbrechen</button>`);
+    setTimeout(() => $(signup ? '#auName' : '#auEmail')?.focus(), 60);
+  }
+  const msg = (t, c = '') => { const m = $('#auMsg'); if (m) { m.textContent = t; m.style.color = c === 'red' ? 'var(--red)' : c === 'green' ? 'var(--green)' : 'var(--muted)'; } };
+  A.authOpen = ({ v }) => authModal(v);
+  A.authBack = () => { closeModal(); intro(); };
+  A.authGo = async ({ v }) => {
+    const email = $('#auEmail').value.trim(), password = $('#auPw').value;
+    if (!/^\S+@\S+\.\S+$/.test(email)) return msg('Bitte eine gültige E-Mail eingeben.', 'red');
+    if (password.length < 6) return msg('Das Passwort muss mindestens 6 Zeichen haben.', 'red');
+    msg('Bitte warten…');
+    try {
+      if (v === 'signup') {
+        const name = ($('#auName').value || '').trim().slice(0, 30);
+        if (!name) return msg('Bitte einen Spielernamen eingeben.', 'red');
+        if (!S.player.name) { S.player.name = name; S.firstDay = S.firstDay || today(); S.lastCheck = today(); save(); }
+        const { data, error } = await sb.auth.signUp({ email, password, options: { data: { name }, emailRedirectTo: APP_URL } });
+        if (error) throw error;
+        if (!data.session) return msg('Fast geschafft! Öffne den Bestätigungslink in deiner E-Mail und melde dich dann hier an.', 'green');
+        log('Konto erstellt. Spielstand wird in der Cloud gesichert.', 'green');
+      } else {
+        const { error } = await sb.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+      }
+      modalOnClose = null; closeModal(); toast('☁ Angemeldet');
+    } catch (e) { msg(errText(e), 'red'); }
+  };
+  A.authReset = async () => {
+    const email = $('#auEmail').value.trim();
+    if (!/^\S+@\S+\.\S+$/.test(email)) return msg('Gib oben deine E-Mail ein, dann nochmal tippen.', 'red');
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: APP_URL });
+    msg(error ? errText(error) : 'Link zum Zurücksetzen wurde an deine E-Mail gesendet.', error ? 'red' : 'green');
+  };
+  function newPasswordModal() {
+    openModal(`<div class="win-title">NEUES PASSWORT</div>
+      <label class="lbl">Neues Passwort (mind. 6 Zeichen)</label><input id="npPw" class="input" type="password" autocomplete="new-password">
+      <p id="auMsg" class="center" style="min-height:20px"></p>
+      <button class="btn primary block" data-a="pwSave">Speichern</button>`);
+  }
+  A.pwSave = async () => {
+    const password = $('#npPw').value; if (password.length < 6) return msg('Mindestens 6 Zeichen.', 'red');
+    const { error } = await sb.auth.updateUser({ password });
+    if (error) return msg(errText(error), 'red');
+    closeModal(); toast('Passwort geändert ✔');
+  };
+  A.signOut = () => confirmBox('Abmelden?', 'Dein Spielstand bleibt in der Cloud. Auf diesem Gerät bleibt eine Kopie, bis sich jemand anderes anmeldet.', async () => {
+    if (S.cloud && S.cloud.dirty) await push();
+    await sb.auth.signOut();
+    user = null; profile = null; status = 'off'; guild = []; localStorage.removeItem(GUILD_CACHE);
+    toast('Abgemeldet.'); render();
+  }, 'red');
+
+  return {
+    init, schedule, statusHtml, authModal,
+    get user() { return user; },
+    isSynced: () => !!(user && S.cloud && !S.cloud.dirty && status === 'idle'),
+    configured
+  };
+})();
+
+// Start (cloud.js wird nach app.js geladen)
+Cloud.init();
+render();

@@ -1,0 +1,90 @@
+-- ============================================================
+-- ARISE · Cloud-Einrichtung für Supabase
+-- Einmal im Supabase-Dashboard unter "SQL Editor" ausführen.
+-- Kann gefahrlos mehrfach ausgeführt werden.
+-- ============================================================
+
+-- ---------- Profile (sichtbar nur innerhalb der eigenen Gilde) ----------
+create table if not exists public.profiles (
+  id          uuid primary key references auth.users on delete cascade,
+  name        text not null default 'Spieler',
+  motto       text not null default '',
+  avatar_url  text,
+  guild       text,
+  level       int  not null default 1,
+  rank        text not null default 'E',
+  title       text not null default '',
+  total_xp    int  not null default 0,
+  week_xp     int  not null default 0,
+  week_start  date,
+  streak      int  not null default 0,
+  best_streak int  not null default 0,
+  bosses      int  not null default 0,
+  dungeons    int  not null default 0,
+  penalty     boolean not null default false,
+  updated_at  timestamptz not null default now(),
+  constraint name_len  check (char_length(name)  <= 30),
+  constraint motto_len check (char_length(motto) <= 80),
+  constraint guild_fmt check (guild is null or guild ~ '^[A-Z0-9-]{4,20}$')
+);
+alter table public.profiles enable row level security;
+
+-- Gilde des angemeldeten Nutzers (security definer, damit die Policy nicht rekursiv wird)
+create or replace function public.my_guild() returns text
+language sql stable security definer set search_path = public
+as $$ select guild from public.profiles where id = auth.uid() $$;
+revoke all on function public.my_guild() from public, anon;
+grant execute on function public.my_guild() to authenticated;
+
+drop policy if exists "profil_selbst_lesen"   on public.profiles;
+drop policy if exists "profil_gilde_lesen"    on public.profiles;
+drop policy if exists "profil_selbst_anlegen" on public.profiles;
+drop policy if exists "profil_selbst_aendern" on public.profiles;
+drop policy if exists "profil_selbst_loeschen" on public.profiles;
+create policy "profil_selbst_lesen"   on public.profiles for select to authenticated using (id = auth.uid());
+create policy "profil_gilde_lesen"    on public.profiles for select to authenticated using (guild is not null and guild = public.my_guild());
+create policy "profil_selbst_anlegen" on public.profiles for insert to authenticated with check (id = auth.uid());
+create policy "profil_selbst_aendern" on public.profiles for update to authenticated using (id = auth.uid()) with check (id = auth.uid());
+create policy "profil_selbst_loeschen" on public.profiles for delete to authenticated using (id = auth.uid());
+
+-- ---------- Spielstände (nur der Besitzer hat Zugriff) ----------
+create table if not exists public.saves (
+  user_id    uuid primary key references auth.users on delete cascade,
+  data       jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.saves enable row level security;
+drop policy if exists "spielstand_selbst" on public.saves;
+create policy "spielstand_selbst" on public.saves for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- Server-Zeitstempel bei jeder Änderung (für die Konflikterkennung zwischen Geräten)
+create or replace function public.touch_updated_at() returns trigger
+language plpgsql as $$ begin new.updated_at := now(); return new; end $$;
+drop trigger if exists saves_touch on public.saves;
+create trigger saves_touch before insert or update on public.saves
+  for each row execute function public.touch_updated_at();
+drop trigger if exists profiles_touch on public.profiles;
+create trigger profiles_touch before insert or update on public.profiles
+  for each row execute function public.touch_updated_at();
+
+-- ---------- Profilbilder ----------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('avatars', 'avatars', true, 1048576, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do nothing;
+
+drop policy if exists "avatar_hochladen" on storage.objects;
+drop policy if exists "avatar_aendern"   on storage.objects;
+drop policy if exists "avatar_loeschen"  on storage.objects;
+create policy "avatar_hochladen" on storage.objects for insert to authenticated
+  with check (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "avatar_aendern" on storage.objects for update to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+create policy "avatar_loeschen" on storage.objects for delete to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- ---------- Tabellenrechte (neue Projekte vergeben diese nicht mehr automatisch) ----------
+-- Nur angemeldete Nutzer; welche Zeilen sie sehen/ändern dürfen, regeln die Policies oben.
+revoke all on public.profiles, public.saves from anon;
+grant select, insert, update, delete on public.profiles, public.saves to authenticated;
+revoke truncate, references, trigger on public.profiles, public.saves from authenticated;

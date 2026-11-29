@@ -136,6 +136,32 @@ label.lbl{display:block;font-size:13px;color:var(--muted);letter-spacing:.06em;m
 .macro-ring .m b{display:block;font-family:'Orbitron';font-size:15px}
 .macro-ring .m span{display:block;font-size:12px;color:var(--muted);letter-spacing:.04em;white-space:nowrap}
 .macro-ring .m .goal{font-size:11px;opacity:.75;margin-bottom:4px}
+/* Profil, Cloud & Gilde */
+.profile-card{display:flex;align-items:center;gap:14px;cursor:pointer;padding:12px 14px}
+.pname{font-family:'Orbitron';font-weight:700;font-size:17px;letter-spacing:.06em}
+.pmotto{font-style:italic;font-size:14px;margin-top:2px}
+.avatar{display:inline-grid;place-items:center;border-radius:50%;object-fit:cover;flex:none;background:linear-gradient(135deg,#123a7a,#0a1430);
+  border:1.5px solid rgba(74,168,255,.7);color:var(--cyan);font-family:'Orbitron';font-weight:700}
+.avatar.glow{border:2px solid var(--cyan);box-shadow:0 0 14px rgba(74,168,255,.6)}
+.avatar-edit{position:absolute;right:0;bottom:4px;background:var(--bg);border:1px solid var(--cyan);border-radius:50%;width:30px;height:30px;display:grid;place-items:center;font-size:14px}
+.cloud-chip{display:inline-block;font-size:12px;margin-top:5px;padding:2px 8px;border-radius:10px;border:1px solid rgba(127,147,184,.4);color:var(--muted)}
+.cloud-chip[data-st=idle]{color:var(--green);border-color:rgba(61,255,168,.5)}
+.cloud-chip[data-st=pending],.cloud-chip[data-st=syncing]{color:var(--cyan);border-color:rgba(127,227,255,.5)}
+.cloud-chip[data-st=error],.cloud-chip[data-st=conflict]{color:var(--red);border-color:rgba(255,59,92,.6)}
+.cloud-chip[data-st=offline]{color:var(--gold);border-color:rgba(255,204,77,.5)}
+.guild-row{display:flex;align-items:center;gap:10px;padding:8px 6px;border-bottom:1px solid rgba(74,168,255,.15)}
+.guild-row:last-of-type{border-bottom:0}
+.guild-row.me{background:rgba(47,125,255,.12);border-radius:4px}
+.gpos{width:22px;text-align:center;font-family:'Orbitron';font-size:13px;color:var(--muted)}
+.gpos.first{font-size:16px}
+.gname{font-weight:700;font-size:16px;line-height:1.1}
+.guild-row .right{text-align:center}
+.gxp{font-family:'Orbitron';font-size:14px;color:var(--gold);text-align:right;min-width:56px}
+.gxp small{display:block;font-size:9px;color:var(--muted)}
+.box-choice{border:1px solid rgba(74,168,255,.5);border-radius:6px;padding:12px;margin-top:10px;cursor:pointer;background:rgba(47,125,255,.08)}
+.box-choice:active{background:rgba(47,125,255,.25)}
+.box-choice b{display:block;font-size:16px;margin-bottom:4px}
+.box-choice span{font-size:13px;color:var(--muted)}
 .water-btns .btn{padding:8px 2px;white-space:nowrap;font-size:14px}
 .glasses{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px;font-size:20px}
 .glasses span{opacity:.18;filter:grayscale(1);transition:.3s}

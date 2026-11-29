@@ -1,6 +1,6 @@
 // Service Worker: App-Dateien offline verfügbar machen. Bei Änderungen VERSION erhöhen.
-const VERSION = 'arise-v3';
-const SHELL = ['./', './index.html', './styles.css', './data.js', './app.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
+const VERSION = 'arise-v4';
+const SHELL = ['./', './index.html', './styles.css', './data.js', './app.js', './cloud.js', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {
   // cache:'reload' umgeht den Browser-HTTP-Cache, damit wirklich die neue Version gespeichert wird
@@ -12,10 +12,10 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
-  // Lebensmittel-Datenbank immer live abfragen
-  if (url.hostname.endsWith('openfoodfacts.org')) return;
-  // Schriftarten: Cache zuerst
-  if (url.hostname.includes('fonts.g')) {
+  // Lebensmittel-Datenbank und Cloud immer live abfragen
+  if (url.hostname.endsWith('openfoodfacts.org') || url.hostname.endsWith('supabase.co')) return;
+  // Schriftarten & feste Bibliotheksversionen: Cache zuerst
+  if (url.hostname.includes('fonts.g') || url.hostname === 'cdn.jsdelivr.net') {
     e.respondWith(caches.open(VERSION).then(async c => (await c.match(e.request)) || fetch(e.request).then(r => { c.put(e.request, r.clone()); return r; })));
     return;
   }
