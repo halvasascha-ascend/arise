@@ -60,6 +60,7 @@ const Cloud = (() => {
     try {
       await loadProfile();
       await reconcile();
+      await ensureAvatarUploaded();
       if (!S.player.name) { S.player.name = profile?.name || user.user_metadata?.name || ''; save(); }
       if (!S.player.name) intro();
       refreshGuild(true);
@@ -78,7 +79,7 @@ const Cloud = (() => {
       profile = ins.data;
     }
     S.profile = S.profile || {};
-    if (!S.profile.avatarUrl && profile.avatar_url) S.profile.avatarUrl = profile.avatar_url;
+    if (S.profile.avatarUrl === undefined && !S.profile.avatar && profile.avatar_url) S.profile.avatarUrl = profile.avatar_url;
     if (!S.profile.motto && profile.motto) S.profile.motto = profile.motto;
   }
 
@@ -175,6 +176,7 @@ const Cloud = (() => {
       bosses: S.stats.bosses, dungeons: S.workouts.length, penalty: !!S.penalty
     };
     if (S.profile && S.profile.avatarUrl) row.avatar_url = S.profile.avatarUrl;
+    else if (S.profile && S.profile.avatarUrl === '') row.avatar_url = null;
     const { data, error } = await sb.from('profiles').upsert(row).select().single();
     if (error) throw error;
     profile = data;
@@ -234,6 +236,7 @@ const Cloud = (() => {
     return src ? `<img class="avatar ${cls}" src="${esc(src)}" style="width:${size}px;height:${size}px" alt="">`
       : `<span class="avatar ${cls}" style="width:${size}px;height:${size}px;font-size:${Math.round(size / 2.6)}px">${esc(initials(name))}</span>`;
   }
+  const gAv = g => (user && g.id === user.id && myAvatar()) || g.avatar_url;
   const myAvatar = () => (S.profile && (S.profile.avatar || S.profile.avatarUrl)) || '';
   function chipText() {
     if (!configured()) return 'Nur auf diesem Gerät';
@@ -255,7 +258,7 @@ const Cloud = (() => {
       const list = ranked(), pos = list.findIndex(g => g.id === user.id) + 1;
       h += `<section class="sys-window guild-mini" data-a="goGuild">
         <span class="orb" style="color:var(--gold);font-size:13px">⚔️ GILDE</span>
-        <span class="mini-avatars">${list.slice(0, 5).map(g => avatarHtml(g.avatar_url, g.name, 30)).join('')}</span>
+        <span class="mini-avatars">${list.slice(0, 5).map(g => avatarHtml(gAv(g), g.name, 30)).join('')}</span>
         <span class="grow" style="text-align:right">Platz <b class="orb">${pos || '–'}</b> von ${list.length}</span><span style="color:var(--cyan)">›</span></section>`;
     } else if (user) h += `<section class="sys-window center guild-mini" data-a="goGuild"><span class="sub">Noch keine Gilde.</span>
       <span class="btn sm gold" style="margin-left:8px">⚔️ Gilde gründen / beitreten</span></section>`;
@@ -289,7 +292,7 @@ const Cloud = (() => {
       const place = [2, 1, 3][i], size = place === 1 ? 88 : 66;
       return `<div class="pod p${place}" data-a="member" data-id="${esc(g.id)}">
         ${place === 1 ? '<div class="crown">👑</div>' : ''}
-        ${avatarHtml(g.avatar_url, g.name, size, place === 1 ? 'glow gold-ring' : '')}
+        ${avatarHtml(gAv(g), g.name, size, place === 1 ? 'glow gold-ring' : '')}
         <div class="pod-name">${esc(g.name)}</div>
         <div class="pod-xp">${fmt(valOf(g))} XP</div>
         <div class="block"><span>${place}</span></div></div>`;
@@ -306,7 +309,7 @@ const Cloud = (() => {
       <div class="win-title">MITGLIEDER</div>
       ${list.map((g, i) => `<div class="member ${g.id === user.id ? 'me' : ''}" data-a="member" data-id="${esc(g.id)}">
         <span class="gpos ${i === 0 ? 'first' : ''}">${i === 0 ? '👑' : i + 1}</span>
-        ${avatarHtml(g.avatar_url, g.name, 56)}
+        ${avatarHtml(gAv(g), g.name, 56)}
         <div class="grow" style="min-width:0">
           <div class="gname">${esc(g.name)}${g.id === user.id ? ' <span class="sub" style="font-size:12px">(du)</span>' : ''}${g.penalty ? ' <span class="pen">⚠ Strafzone</span>' : ''}</div>
           ${g.motto ? `<div class="sub mmotto">„${esc(g.motto)}“</div>` : (g.title ? `<div class="sub mmotto">${esc(g.title)}</div>` : '')}
@@ -321,7 +324,7 @@ const Cloud = (() => {
     const g = guild.find(x => x.id === id); if (!g) return;
     const ws = weekStart(today());
     openModal(`<div class="win-title">${g.id === user.id ? 'DEIN PROFIL' : 'GILDENMITGLIED'}</div>
-      <div class="center">${avatarHtml(g.avatar_url, g.name, 140, 'glow')}
+      <div class="center">${avatarHtml(gAv(g), g.name, 140, 'glow')}
         <div class="pname" style="font-size:22px;margin-top:10px">${esc(g.name)}</div>
         ${g.title ? `<div style="color:var(--gold);font-weight:700">${esc(g.title)}</div>` : ''}
         ${g.motto ? `<p class="sub" style="font-style:italic;margin:6px 0 0">„${esc(g.motto)}“</p>` : ''}</div>
@@ -352,7 +355,7 @@ const Cloud = (() => {
       </div>
       ${list.map((g, i) => `<div class="guild-row ${g.id === user.id ? 'me' : ''}">
         <span class="gpos ${i === 0 ? 'first' : ''}">${i === 0 ? '👑' : i + 1}</span>
-        ${avatarHtml(g.avatar_url, g.name, 38)}
+        ${avatarHtml(gAv(g), g.name, 38)}
         <div class="grow"><div class="gname">${esc(g.name)}${g.penalty ? ' <span title="Strafzone" style="color:var(--red)">⚠</span>' : ''}</div>
           <div class="sub" style="font-size:12px">${g.title ? esc(g.title) + ' · ' : ''}${g.streak ? `🔥 ${g.streak} · ` : ''}aktiv ${ago(new Date(g.updated_at).getTime())}</div></div>
         <div class="right"><span class="rank-badge rank-${esc(g.rank)}" style="width:24px;height:24px;font-size:12px">${esc(g.rank)}</span>
@@ -409,24 +412,35 @@ const Cloud = (() => {
       img.src = url;
     });
   }
+  // Lädt ein Bild hoch (eigener Ordner, eindeutiger Name → kein Überschreiben nötig) und trägt die URL ins Profil ein
+  async function uploadAvatar(blob, old = S.profile.avatarUrl) {
+    const path = `${user.id}/avatar-${Date.now()}.jpg`;
+    const up = await sb.storage.from('avatars').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+    if (up.error) throw up.error;
+    S.profile.avatarUrl = sb.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+    save(); await pushProfile(); guildAt = 0; refreshGuild(true);
+    if (old && old.includes(`/avatars/${user.id}/`)) sb.storage.from('avatars').remove([old.split('/avatars/')[1]]).catch(() => {});
+  }
+  // Bild wurde lokal gewählt (z. B. vor dem Anlegen des Kontos), aber nie hochgeladen → jetzt nachholen
+  async function ensureAvatarUploaded() {
+    if (!user || !S.profile || !S.profile.avatar || S.profile.avatarUrl) return;
+    try { const blob = await (await fetch(S.profile.avatar)).blob(); await uploadAvatar(blob); }
+    catch (e) { lastError = 'Profilbild: ' + errText(e); }
+  }
   async function setAvatar(file) {
     try {
       const small = await squareImage(file, 160, 0.8);
-      S.profile = { ...(S.profile || {}), avatar: small.dataUrl };
+      const prevUrl = S.profile && S.profile.avatarUrl;
+      S.profile = { ...(S.profile || {}), avatar: small.dataUrl, avatarUrl: undefined };
       save(); profileModal();
       if (user) {
         toast('Profilbild wird hochgeladen…');
         const big = await squareImage(file, 400, 0.85);
-        const path = `${user.id}/avatar-${Date.now()}.jpg`;
-        const up = await sb.storage.from('avatars').upload(path, big.blob, { contentType: 'image/jpeg', upsert: true });
-        if (up.error) throw up.error;
-        const old = S.profile.avatarUrl;
-        S.profile.avatarUrl = sb.storage.from('avatars').getPublicUrl(path).data.publicUrl;
-        save(); await pushProfile(); guildAt = 0; refreshGuild(true);
-        if (old && old.includes(`/avatars/${user.id}/`)) sb.storage.from('avatars').remove([old.split('/avatars/')[1]]).catch(() => {});
+        await uploadAvatar(big.blob, prevUrl);
         toast('Profilbild gespeichert ✔');
+        if (!$('#modal').classList.contains('hidden')) profileModal(); else render();
       }
-    } catch (e) { toast(errText(e), 'red'); }
+    } catch (e) { toast('Profilbild konnte nicht hochgeladen werden: ' + errText(e), 'red'); }
   }
   document.addEventListener('change', e => { if (e.target.id === 'avatarFile' && e.target.files[0]) setAvatar(e.target.files[0]); });
   document.addEventListener('input', e => {

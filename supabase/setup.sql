@@ -88,3 +88,8 @@ create policy "avatar_loeschen" on storage.objects for delete to authenticated
 revoke all on public.profiles, public.saves from anon;
 grant select, insert, update, delete on public.profiles, public.saves to authenticated;
 revoke truncate, references, trigger on public.profiles, public.saves from authenticated;
+
+-- Eigenen Bilder-Ordner lesen dürfen (nötig, um alte Profilbilder zu löschen)
+drop policy if exists "avatar_lesen" on storage.objects;
+create policy "avatar_lesen" on storage.objects for select to authenticated
+  using (bucket_id = 'avatars' and (storage.foldername(name))[1] = auth.uid()::text);
