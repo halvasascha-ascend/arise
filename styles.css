@@ -309,3 +309,4 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .trophy.escaped{opacity:.65}
 .chip.raid-title{color:var(--red);border-color:rgba(255,59,92,.5);background:rgba(255,59,92,.08)}
 .chip.raid-title.active{color:var(--gold);border-color:var(--gold)}
+.btn.music{font-family:'Orbitron';font-weight:700;letter-spacing:.12em;color:#fff;border-color:#1ed760;background:linear-gradient(180deg,rgba(30,215,96,.35),rgba(30,215,96,.1));box-shadow:0 0 14px rgba(30,215,96,.35)}
