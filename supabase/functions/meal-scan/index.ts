@@ -8,6 +8,8 @@ import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const DAILY_LIMIT = 15;
+// öffentlicher (publishable) Schlüssel der App – nur als Rückfall, falls SUPABASE_ANON_KEY fehlt
+const PUBLISHABLE_KEY = "sb_publishable_USZg0jiCPQRbXQY1OkgDEQ_H3z2Tbys";
 const MAX_IMAGE_BYTES = 3_000_000; // Base64-Länge; die App schickt ~150–400 KB
 
 const CORS = {
@@ -63,7 +65,7 @@ Deno.serve(async (req) => {
 
   // 1. Spieler prüfen (Login aus der App)
   const auth = req.headers.get("Authorization") ?? "";
-  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
+  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY") || PUBLISHABLE_KEY, {
     global: { headers: { Authorization: auth } },
   });
   const { data: u } = await sb.auth.getUser();
