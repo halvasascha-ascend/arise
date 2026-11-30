@@ -377,8 +377,8 @@ const Cloud = (() => {
       const list = ranked(), pos = list.findIndex(g => g.id === user.id) + 1;
       h += `<section class="sys-window guild-mini" data-a="goGuild">
         <span class="orb gmini-name">⚔️ ${esc(guildName || 'GILDE')}</span>
-        <span class="mini-avatars">${list.slice(0, 5).map(g => avatarHtml(gAv(g), g.name, 30)).join('')}</span>
-        <span class="grow" style="text-align:right;white-space:nowrap">Platz <b class="orb">${pos || '–'}</b> von ${list.length}</span><span style="color:var(--cyan)">›</span></section>`;
+        <span class="mini-avatars">${list.slice(0, 4).map(g => avatarHtml(gAv(g), g.name, 28)).join('')}</span>
+        <span class="gmini-pos">Platz <b class="orb">${pos || '–'}</b>/${list.length}</span><span style="color:var(--cyan)">›</span></section>`;
     } else if (user) h += `<section class="sys-window center guild-mini" data-a="goGuild"><span class="sub">Noch keine Gilde.</span>
       <span class="btn sm gold" style="margin-left:8px">⚔️ Gilde gründen / beitreten</span></section>`;
     return h;
