@@ -159,6 +159,7 @@ begin
   select (created_at at time zone 'Europe/Berlin')::date into reg from auth.users where id = p_user;
   q := greatest(coalesce(jsonb_array_length(s->'settings'->'quests'), 4), 4);
   full_day := q * cfg.dmg_quest + cfg.dmg_all_bonus;                  -- maximaler Schaden an einem Tag
+  if s is null then return full_day * 0.5; end if;                     -- noch kein Spielstand in der Cloud
   for d in select generate_series(greatest(p_from, coalesce(reg, p_from)), p_to, interval '1 day')::date loop
     f := coalesce(s->'days'->(d::text)->'flags', '{}'::jsonb);
     if f->>'rest' = '1' then continue; end if;                         -- Ruhetage zählen nicht
