@@ -44,7 +44,27 @@ function load() {
   return defaultState();
 }
 // Ältere Datenstände anheben: manuelle Wasser-Quest → Wasser-Tracker
+// Quest-Regeln: mindestens 4, Wasser ist Pflicht, mindestens 1 sportliche Aktivität
+function questRules(list) {
+  const water = list.some(q => q.key === 'water'), sport = list.some(q => q.cat === 'sport');
+  return { ok: list.length >= 4 && water && sport, n: list.length, water, sport };
+}
+function questFromCatalog(c, id) { return { id: id || c.key, key: c.key, cat: c.cat, name: c.name, target: c.target || 0, unit: c.unit, step: c.step || 1, ...(c.auto ? { auto: c.auto } : {}) }; }
+function migrateQuests(s) {
+  const qs = s.settings.quests || [];
+  for (const q of qs) {
+    if (q.key) continue;
+    const c = QUEST_CATALOG.find(x => (q.auto && x.auto === q.auto) || norm(x.name) === norm(q.name));
+    if (c) { q.key = c.key; q.cat = c.cat; } else { q.key = 'custom'; q.cat = 'custom'; }
+  }
+  const cat = k => QUEST_CATALOG.find(c => c.key === k);
+  if (!qs.some(q => q.key === 'water')) qs.push(questFromCatalog(cat('water'), 'q5'));
+  if (!qs.some(q => q.cat === 'sport')) qs.push(questFromCatalog(cat('pushups'), 'q1'));
+  for (const k of ['squats', 'situps', 'steps']) if (qs.length < 4 && !qs.some(q => q.key === k)) qs.push(questFromCatalog(cat(k)));
+  s.settings.quests = qs;
+}
 function migrate(s) {
+  migrateQuests(s);
   if (s.xpCurve !== 2 && s.player) {
     const r = levelFromTotal(s.player.totalXp || 0);
     s.player.level = r.level; s.player.xp = r.xp; s.xpCurve = 2;
@@ -132,6 +152,7 @@ function questList() {
 function questProg(q, k = today()) {
   if (q.auto === 'protein') return dayTotals(k).p;
   if (q.auto === 'water') return (S.days[k]?.water || 0) / 1000;
+  if (q.auto === 'dungeon') return S.workouts.filter(w => w.date === k).length;
   return S.days[k]?.q[q.id] || 0;
 }
 function evaluateQuests() {
@@ -354,7 +375,7 @@ function vQuests() {
           <button class="btn sm" data-a="water" data-v="250">+0,25 L</button>
           <button class="btn sm" data-a="water" data-v="500">+0,5 L</button>
           <button class="btn sm ghost" data-a="waterCustom">Eingabe…</button></div>`
-        : q.auto ? '<div class="qbtns sub">Wird automatisch aus „Versorgung“ berechnet.</div>' : `
+        : q.auto ? `<div class="qbtns sub">${q.auto === 'dungeon' ? 'Hakt sich ab, sobald du heute einen Dungeon abschließt.' : 'Wird automatisch aus „Versorgung“ berechnet.'}</div>` : `
         <div class="qbtns">
           <button class="btn sm ghost" data-a="qAdd" data-id="${q.id}" data-v="${-q.step}">−${fmt(q.step, 2)}</button>
           <button class="btn sm" data-a="qAdd" data-id="${q.id}" data-v="${q.step}">+${fmt(q.step, 2)}</button>
@@ -1021,7 +1042,7 @@ function vLog() {
 }
 
 /* ---------------- Einstellungen ---------------- */
-A.settingsQuests = () => A.settings({ focus: 'quests' });
+A.settingsQuests = () => A.questPick({});
 A.settings = ({ focus } = {}) => {
   const s = S.settings;
   const inp = (path, label, val, mode = 'decimal') => `<div><label class="lbl">${label}</label><input class="input" inputmode="${mode}" data-s="${path}" ${mode === 'text' ? '' : 'data-num="1"'} value="${esc(val)}"></div>`;
@@ -1032,7 +1053,10 @@ A.settings = ({ focus } = {}) => {
     <p class="sub" style="margin:4px 0 8px">${fmt(s.kcal)} kcal · P ${s.protein} g · K ${s.carbs} g · F ${s.fat} g · Wasser ${fmt(s.waterGoal, 2)} L</p>
     <button class="btn sm" data-a="goals">🎯 Ernährungsziele anpassen</button>
     <h3 id="qsHead" class="mt" style="font-size:13px;color:var(--cyan)">TÄGLICHE QUESTS</h3>
-    <p class="sub">Name, Ziel, Einheit, Schrittweite der Buttons. Gleiche Namen wie Übungen werden automatisch gezählt.</p>
+    <p class="sub">Mindestens 4 Quests · Wasser ist Pflicht · mindestens 1 sportliche Aktivität.</p>
+    <div class="chips">${s.quests.map(q => `<span class="chip">${esc(q.name)}</span>`).join('')}</div>
+    <button class="btn sm mt" data-a="questPick">✎ Tägliche Quests wählen</button>
+    <div style="display:none">
     ${s.quests.map((q, i) => q.auto ? `<div class="food-item"><span class="grow">${esc(q.name)} <span class="sub">(automatisch aus ${q.auto === 'water' ? 'Wasser-Tracker' : 'Ernährung'})</span></span><button class="x" data-a="qDel" data-i="${i}">✕</button></div>` : `
       <div class="grid4" style="grid-template-columns:2fr 1fr 1fr 1fr auto;margin-top:6px">
         <input class="input" data-s="quests.${i}.name" value="${esc(q.name)}">
@@ -1043,7 +1067,7 @@ A.settings = ({ focus } = {}) => {
     <div class="row wrap mt"><button class="btn sm grow" data-a="qNew">+ Quest</button>
       ${s.quests.some(q => q.auto === 'protein') ? '' : '<button class="btn sm ghost grow" data-a="qProtein">+ Protein-Quest</button>'}
       ${s.quests.some(q => q.auto === 'water') ? '' : '<button class="btn sm ghost grow" data-a="qWater">+ Wasser-Quest</button>'}</div>
-    <p class="sub">Änderungen gelten sofort. Neue Quests ab heute.</p>
+    </div>
     <h3 class="mt" style="font-size:13px;color:var(--cyan)">DATEN</h3>
     <div class="row wrap">
       <button class="btn sm" data-a="backup">💾 Backup & Wiederherstellung</button>
@@ -1056,6 +1080,68 @@ A.qWater = () => { S.settings.quests.push({ id: 'qw', name: 'Wasser', target: 0,
 A.qNew = () => { S.settings.quests.push({ id: uid(), name: 'Neue Quest', target: 10, unit: 'Wdh.', step: 1 }); save(); A.settings({ focus: 'quests' }); };
 A.qProtein = () => { S.settings.quests.push({ id: 'qp', name: 'Proteinziel', target: 0, unit: 'g', auto: 'protein' }); save(); A.settings({ focus: 'quests' }); };
 A.qDel = ({ i }) => { S.settings.quests.splice(+i, 1); save(); A.settings({ focus: 'quests' }); };
+/* ---------------- Tägliche Quests wählen ---------------- */
+const QCATS = [['drink', '💧 PFLICHT: TRINKEN'], ['sport', '⚔️ SPORT · MINDESTENS 1'], ['food', '🍽 ERNÄHRUNG'], ['mind', '🧠 GEIST & ERHOLUNG'], ['custom', '✎ EIGENE QUESTS']];
+let qpick = null;
+A.questPick = ({ first, news } = {}) => {
+  const cur = S.settings.quests;
+  qpick = { first: !!first, news: !!news, sel: {}, customs: cur.filter(q => q.key === 'custom').map(q => ({ ...q })) };
+  for (const c of QUEST_CATALOG) { const ex = cur.find(q => q.key === c.key); qpick.sel[c.key] = { on: !!ex || !!c.required, target: ex ? ex.target : (c.target || 0) }; }
+  drawQuestPick();
+};
+function pickedQuests() {
+  const cur = S.settings.quests, out = [];
+  for (const c of QUEST_CATALOG) {
+    const s = qpick.sel[c.key]; if (!s.on) continue;
+    const ex = cur.find(q => q.key === c.key);
+    const q = questFromCatalog(c, ex ? ex.id : c.key);
+    if (!c.auto || c.auto === 'dungeon') q.target = Math.max(c.auto ? 1 : 0.01, num(s.target) || c.target || 1);
+    if (ex && ex.step && !c.auto) q.step = ex.step;
+    out.push(q);
+  }
+  for (const cq of qpick.customs) if (cq.name.trim()) out.push({ id: cq.id || uid(), key: 'custom', cat: 'custom', name: cq.name.trim().slice(0, 30), target: Math.max(0.01, num(cq.target) || 1), unit: (cq.unit || '×').slice(0, 12), step: num(cq.step) || 1 });
+  return out;
+}
+function drawQuestPick() {
+  const list = pickedQuests(), r = questRules(list);
+  const ok = (b, t) => `<span style="color:${b ? 'var(--green)' : 'var(--red)'}">${b ? '✓' : '✗'} ${t}</span>`;
+  const row = c => {
+    const s = qpick.sel[c.key], locked = !!c.required;
+    const tgt = c.auto === 'water' ? `<span class="sub" style="font-size:12px">Ziel ${fmt(S.settings.waterGoal, 2)} L (Versorgung → Ziele)</span>`
+      : c.auto === 'protein' ? `<span class="sub" style="font-size:12px">Ziel ${S.settings.protein} g (Versorgung → Ziele)</span>`
+      : c.auto === 'dungeon' ? '<span class="sub" style="font-size:12px">automatisch</span>'
+      : `<input class="input qp-t" inputmode="decimal" data-qpt="${c.key}" value="${s.target}" ${s.on ? '' : 'disabled'}><span class="sub" style="font-size:13px;min-width:54px">${esc(c.unit)}</span>`;
+    return `<div class="qp-row ${s.on ? 'on' : ''} ${locked ? 'locked' : ''}"><span class="qp-check" data-a="qpToggle" data-k="${c.key}">${s.on ? '☑' : '☐'}</span>
+      <span class="grow qp-name" data-a="qpToggle" data-k="${c.key}">${esc(c.name)}${locked ? ' <span class="sub" style="font-size:12px">(Pflicht)</span>' : ''}</span>${tgt}</div>`;
+  };
+  const customs = qpick.customs.map((cq, i) => `<div class="qp-row on"><input class="input" data-qpc="${i}" data-f="name" value="${esc(cq.name)}" placeholder="Name" style="flex:2;min-width:0">
+      <input class="input qp-t" inputmode="decimal" data-qpc="${i}" data-f="target" value="${cq.target}"><input class="input" data-qpc="${i}" data-f="unit" value="${esc(cq.unit)}" style="width:64px">
+      <button class="x" data-a="qpDelCustom" data-i="${i}">✕</button></div>`).join('');
+  const html = `<div class="win-title">TÄGLICHE QUESTS</div>
+    ${qpick.news ? '<p class="center" style="color:var(--gold);font-weight:700;margin:0 0 6px">[ SYSTEM ] Neue Regel für die tägliche Quest</p>' : ''}
+    <p class="center sub" style="margin-top:0">Wähle <b>mindestens 4</b> Quests. <b>Trinken</b> ist Pflicht, dazu <b>mindestens eine sportliche Aktivität</b>.</p>
+    ${QCATS.map(([cat, label]) => {
+      const items = QUEST_CATALOG.filter(c => c.cat === cat);
+      if (cat === 'custom') return `<h3 class="qp-h">${label}</h3>${customs}<button class="btn sm ghost" data-a="qpAddCustom">+ Eigene Quest</button>`;
+      return `<h3 class="qp-h">${label}</h3>${items.map(row).join('')}`;
+    }).join('')}
+    <div class="qp-status">${ok(r.n >= 4, r.n + ' gewählt (min. 4)')} · ${ok(r.water, 'Trinken')} · ${ok(r.sport, 'Sport')}</div>
+    <div class="row mt">${qpick.first ? '' : '<button class="btn ghost grow" data-a="close">Abbrechen</button>'}<button class="btn primary grow" data-a="qpSave" ${r.ok ? '' : 'disabled'}>Quests übernehmen</button></div>`;
+  const win = document.querySelector('#modal .modal-win'), y = win ? win.scrollTop : 0;
+  if (!document.querySelector('#modal').classList.contains('hidden') && document.querySelector('.qp-status')) { document.querySelector('#modalBody').innerHTML = html; win.scrollTop = y; }
+  else openModal(html);
+}
+A.qpToggle = ({ k }) => { const c = QUEST_CATALOG.find(x => x.key === k); if (c.required) return toast('Trinken ist Pflicht 💧'); qpick.sel[k].on = !qpick.sel[k].on; drawQuestPick(); };
+A.qpAddCustom = () => { qpick.customs.push({ id: uid(), name: '', target: 1, unit: '×', step: 1 }); drawQuestPick(); };
+A.qpDelCustom = ({ i }) => { qpick.customs.splice(+i, 1); drawQuestPick(); };
+A.qpSave = () => {
+  const list = pickedQuests(), r = questRules(list);
+  if (!r.ok) return toast('Mindestens 4 Quests, Trinken und eine Sport-Quest.', 'red');
+  S.settings.quests = list; S.questRulesSeen = 1;
+  log(`Tägliche Quests gewählt: ${list.map(q => q.name).join(', ')}`, 'green');
+  save(); modalOnClose = null; closeModal(); evaluateQuests(); save(); render(); toast(`${list.length} tägliche Quests aktiv`);
+};
+
 /* ---------------- Backup: Export / Teilen / Import ---------------- */
 const backupName = () => `arise-backup-${today()}.json`;
 function backupJson() { return JSON.stringify({ ...S, cloud: undefined, app: 'ARISE', exportedAt: new Date().toISOString() }); }
@@ -1139,6 +1225,8 @@ document.addEventListener('input', e => {
     setPath(mealDraft, ds.md, ds.md.endsWith('.g') ? num(el.value) : el.value);
     const t = sumItems(mealDraft.items); const tot = $('#mdTot'); if (tot) tot.textContent = `${fmt(t.kcal)} kcal · P ${fmt(t.p)} · K ${fmt(t.c)} · F ${fmt(t.f)}`;
   }
+  else if (ds.qpt && qpick) { qpick.sel[ds.qpt].target = el.value; }
+  else if (ds.qpc !== undefined && qpick) { qpick.customs[+ds.qpc][ds.f] = el.value; if (ds.f === 'name') { const st = document.querySelector('.qp-status'); if (st && el.value.trim().length === 1) drawQuestPick(); } }
   else if (ds.g) {
     setPath(S.settings, ds.g, num(el.value));
     applyPct(); save();
@@ -1180,13 +1268,15 @@ A.introOk = () => {
   S.player.name = n; S.firstDay = S.firstDay || today(); S.lastCheck = today();
   log(`Spieler „${n}“ registriert. Das System ist aktiv.`, 'green');
   save(); closeModal(); render();
-  setTimeout(() => toast('Tipp: Ziele & Quests unter Status → System-Einstellungen anpassen.'), 600);
+  S.questRulesSeen = 1; save();
+  setTimeout(() => A.questPick({ first: 1 }), 400);
 };
 
 S.firstDay = S.firstDay || today();
 render();
 if (typeof Cloud !== 'undefined') Cloud.init();
 if (!S.player.name) intro();
+else if (!S.questRulesSeen) { S.questRulesSeen = 1; save(); setTimeout(() => A.questPick({ first: 1, news: 1 }), 900); }
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});

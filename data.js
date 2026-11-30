@@ -46,13 +46,32 @@ const PENALTY_TASKS = [
   {name:'500 Seilsprünge',target:500,unit:'Wdh.'}
 ];
 
+// Katalog aller wählbaren täglichen Quests. Regeln: mindestens 4, Wasser ist Pflicht, mindestens 1 aus "sport".
+const QUEST_CATALOG = [
+  {key:'water',    cat:'drink', name:'Wasser',               unit:'L',        auto:'water', required:true},
+  {key:'pushups',  cat:'sport', name:'Liegestütze',          target:50,   unit:'Wdh.',     step:10},
+  {key:'situps',   cat:'sport', name:'Sit-ups',              target:50,   unit:'Wdh.',     step:10},
+  {key:'squats',   cat:'sport', name:'Kniebeugen',           target:50,   unit:'Wdh.',     step:10},
+  {key:'steps',    cat:'sport', name:'Schritte',             target:8000, unit:'Schritte', step:1000},
+  {key:'pullups',  cat:'sport', name:'Klimmzüge',            target:20,   unit:'Wdh.',     step:5},
+  {key:'plank',    cat:'sport', name:'Plank',                target:3,    unit:'Min.',     step:1},
+  {key:'run',      cat:'sport', name:'Laufen',               target:3,    unit:'km',       step:0.5},
+  {key:'dungeon',  cat:'sport', name:'Training absolvieren', target:1,    unit:'Dungeon',  auto:'dungeon'},
+  {key:'protein',  cat:'food',  name:'Proteinziel',          unit:'g',        auto:'protein'},
+  {key:'nosugar',  cat:'food',  name:'Kein Zucker',          target:1,    unit:'×',        step:1},
+  {key:'stretch',  cat:'mind',  name:'Dehnen / Mobility',    target:10,   unit:'Min.',     step:5},
+  {key:'read',     cat:'mind',  name:'Lesen',                target:20,   unit:'Min.',     step:5},
+  {key:'meditate', cat:'mind',  name:'Meditation',           target:10,   unit:'Min.',     step:5},
+  {key:'sleep',    cat:'mind',  name:'Schlaf',               target:7,    unit:'Std.',     step:0.5}
+];
+
 const DEFAULT_QUESTS = [
-  {id:'q1',name:'Liegestütze',target:50,unit:'Wdh.',step:10},
-  {id:'q2',name:'Sit-ups',target:50,unit:'Wdh.',step:10},
-  {id:'q3',name:'Kniebeugen',target:50,unit:'Wdh.',step:10},
-  {id:'q4',name:'Schritte',target:8000,unit:'Schritte',step:1000},
-  {id:'q5',name:'Wasser',target:0,unit:'L',auto:'water'},
-  {id:'qp',name:'Proteinziel',target:0,unit:'g',auto:'protein'}
+  {id:'q1',key:'pushups',cat:'sport',name:'Liegestütze',target:50,unit:'Wdh.',step:10},
+  {id:'q2',key:'situps',cat:'sport',name:'Sit-ups',target:50,unit:'Wdh.',step:10},
+  {id:'q3',key:'squats',cat:'sport',name:'Kniebeugen',target:50,unit:'Wdh.',step:10},
+  {id:'q4',key:'steps',cat:'sport',name:'Schritte',target:8000,unit:'Schritte',step:1000},
+  {id:'q5',key:'water',cat:'drink',name:'Wasser',target:0,unit:'L',auto:'water'},
+  {id:'qp',key:'protein',cat:'food',name:'Proteinziel',target:0,unit:'g',auto:'protein'}
 ];
 
 // Erfolge / Titel

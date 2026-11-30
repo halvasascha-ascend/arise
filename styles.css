@@ -262,3 +262,15 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .hrow code,.hsteps code{font-size:12px;color:var(--cyan);word-break:break-all;background:rgba(0,0,0,.3);padding:1px 4px;border-radius:3px}
 .hsteps{padding-left:20px;margin:6px 0;font-size:14px;line-height:1.45}
 .hsteps li{margin-bottom:6px}
+
+/* Quest-Auswahl */
+.qp-h{font-size:12px;color:var(--cyan);letter-spacing:.12em;margin:14px 0 4px}
+.qp-row{display:flex;align-items:center;gap:8px;padding:7px 6px;border-bottom:1px solid rgba(74,168,255,.12);border-radius:4px}
+.qp-row.on{background:rgba(47,125,255,.1)}
+.qp-row.locked{background:rgba(61,255,168,.08)}
+.qp-check{font-size:22px;cursor:pointer;color:var(--cyan);width:26px;text-align:center}
+.qp-row.locked .qp-check{color:var(--green)}
+.qp-name{cursor:pointer;font-weight:600}
+.qp-t{width:76px;padding:6px 8px}
+.qp-status{margin-top:14px;text-align:center;font-weight:700;font-size:15px}
+.kw{color:var(--gold);background:rgba(255,204,77,.1);padding:0 5px;border-radius:3px}

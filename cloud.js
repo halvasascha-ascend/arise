@@ -297,7 +297,7 @@ const Cloud = (() => {
     stepToken = token; toast('Neuer Schlüssel erstellt'); healthModal();
   };
   A.healthCopy = async ({ v }) => {
-    const text = v === 'url' ? STEPS_URL : v === 'key' ? CLOUD_KEY : stepToken;
+    const text = v === 'full' ? STEPS_URL + '?apikey=' + CLOUD_KEY : v === 'url' ? STEPS_URL : v === 'key' ? CLOUD_KEY : stepToken;
     try { await navigator.clipboard.writeText(text); toast('Kopiert ✔'); } catch { toast(text); }
   };
   A.healthSync = () => syncSteps(true);
@@ -314,24 +314,26 @@ const Cloud = (() => {
       <p class="sub" style="margin-top:0">Web-Apps dürfen Apple Health nicht direkt lesen. Ein <b>Kurzbefehl</b> auf deinem iPhone übernimmt das: Er liest mehrmals am Tag deine Schritte und schickt sie an ARISE. Danach zählen sie automatisch für die Quest „${esc((stepsQuest() || {}).name || 'Schritte')}“.</p>
       <p style="margin:6px 0 12px">${healthStatusLine()}</p>
       ${stepToken ? `
-        <h3 style="font-size:13px;color:var(--cyan)">1 · DEINE DATEN FÜR DEN KURZBEFEHL</h3>
-        ${row('Dein geheimer Schlüssel (nicht weitergeben)', 'token', stepToken)}
-        ${row('Adresse (URL)', 'url', STEPS_URL)}
-        ${row('Header „apikey“', 'key', CLOUD_KEY)}
-        <h3 class="mt" style="font-size:13px;color:var(--cyan)">2 · KURZBEFEHL ANLEGEN (einmalig, ca. 3 Min.)</h3>
+        <h3 style="font-size:13px;color:var(--cyan)">DEINE ZWEI WERTE (gleich gebraucht)</h3>
+        ${row('① Adresse – komplett kopieren', 'full', STEPS_URL + '?apikey=' + CLOUD_KEY)}
+        ${row('② Dein geheimer Schlüssel – nicht weitergeben', 'token', stepToken)}
+        <h3 class="mt" style="font-size:13px;color:var(--cyan)">KURZBEFEHL BAUEN · 3 AKTIONEN</h3>
+        <p class="sub" style="font-size:13px;margin:2px 0 6px">So findest du jede Aktion: im Kurzbefehl unten ins Suchfeld <b>„Nach Apps und Aktionen suchen“</b> tippen und das <b>Suchwort</b> eingeben.</p>
         <ol class="hsteps">
-          <li>App <b>Kurzbefehle</b> → <b>+</b> → Name: <b>ARISE Schritte</b>.</li>
-          <li>Aktion <b>„Health-Stichproben suchen“</b>: Typ <b>Schritte</b>, Filter <b>Startdatum ist heute</b>.</li>
-          <li>Aktion <b>„Statistik berechnen“</b> → <b>Summe</b> der Health-Stichproben.</li>
-          <li>Aktion <b>„Datum formatieren“</b>: Aktuelles Datum, Format <b>Eigenes</b>: <code>yyyy-MM-dd</code></li>
-          <li>Aktion <b>„Inhalte von URL abrufen“</b>: URL einfügen, Methode <b>POST</b>.<br>
-            Header: <code>apikey</code> = Header-Wert von oben, <code>Content-Type</code> = <code>application/json</code>.<br>
-            Anfragetext <b>JSON</b>: <code>p_token</code> (Text) = dein Schlüssel · <code>p_day</code> (Text) = formatiertes Datum · <code>p_steps</code> (Zahl) = Summe.</li>
-          <li>Einmal antippen und ausführen. Health-Zugriff <b>erlauben</b>. Dann hier auf „Jetzt abrufen“ tippen.</li>
+          <li><b>Kurzbefehle</b>-App öffnen → oben rechts <b>＋</b> → oben den Namen antippen → <b>ARISE Schritte</b>.</li>
+          <li>Suchwort <b class="kw">Health</b> → Aktion <b>„Health-Stichproben suchen“</b> (engl. <i>Find Health Samples</i>, rotes Herz) antippen.<br>
+            In der Aktion: auf das blaue <b>Typ</b> tippen → <b>Schritte</b>. Dann <b>„Filter hinzufügen“</b> → <b>Startdatum</b> · <b>ist heute</b>.</li>
+          <li>Suchwort <b class="kw">Statistik</b> → <b>„Statistiken berechnen“</b> (engl. <i>Calculate Statistics</i>) → das blaue Wort antippen → <b>Summe</b>.</li>
+          <li>Suchwort <b class="kw">URL</b> → <b>„Inhalte von URL abrufen“</b> (engl. <i>Get Contents of URL</i>). Das blaue <b>URL</b> antippen → <b>① Adresse</b> einfügen.<br>
+            Den kleinen Pfeil <b>›</b> in der Aktion antippen: <b>Methode → POST</b>, <b>Anfragetext → JSON</b>.<br>
+            <b>„Neues Feld hinzufügen“ → Text</b>: links <code>p_token</code>, rechts <b>② Schlüssel</b> einfügen.<br>
+            <b>„Neues Feld hinzufügen“ → Text</b>: links <code>p_steps</code>, rechts ins Feld tippen → über der Tastatur die blaue Variable <b>„Statistik“</b> wählen.</li>
+          <li>Oben <b>Fertig</b>. Den Kurzbefehl einmal antippen → Health-Zugriff <b>erlauben</b>. Erscheint <code>"ok":true</code>, hat es geklappt. Dann hier <b>„Jetzt abrufen“</b>.</li>
         </ol>
-        <h3 class="mt" style="font-size:13px;color:var(--cyan)">3 · AUTOMATISCH AUSFÜHREN</h3>
-        <p class="sub" style="margin-top:4px">Kurzbefehle → <b>Automation</b> → <b>+</b> → <b>Tageszeit</b> (z. B. 12:00, 18:00, 21:00 und 23:30, je eine Automation) → <b>Sofort ausführen</b> → Kurzbefehl „ARISE Schritte“.</p>
-        <p class="sub" style="font-size:13px">Tipp: Wer den Kurzbefehl gebaut hat, kann ihn per iCloud-Link an Mitstreiter schicken. Jeder trägt dann nur seinen eigenen Schlüssel ein.</p>
+        <p class="sub" style="font-size:13px"><b>Findest du „Statistiken berechnen“ nicht?</b> Dann Schritt 3 weglassen. In Schritt 2 unter <b>„Gruppieren nach“</b> → <b>Tag</b> wählen, und in Schritt 4 bei <code>p_steps</code> die Variable <b>„Health-Stichproben“</b> nehmen. ARISE liest die Zahl daraus.</p>
+        <h3 class="mt" style="font-size:13px;color:var(--cyan)">AUTOMATISCH AUSFÜHREN</h3>
+        <p class="sub" style="margin-top:4px">Kurzbefehle → unten <b>Automation</b> → <b>＋</b> → <b>Tageszeit</b> → z. B. <b>21:00</b> → <b>Sofort ausführen</b> → <b>Weiter</b> → <b>ARISE Schritte</b>. Wiederholen für weitere Uhrzeiten (z. B. 12:00, 18:00, 23:30).</p>
+        <p class="sub" style="font-size:13px">Tipp: Wer den Kurzbefehl gebaut hat, kann ihn per iCloud-Link an Mitstreiter schicken. Jeder ersetzt nur ② durch seinen eigenen Schlüssel.</p>
         <div class="row mt"><button class="btn primary grow" data-a="healthSync">⟳ Jetzt abrufen</button><button class="btn sm ghost" data-a="healthNewToken">Neuer Schlüssel</button></div>`
       : `<button class="btn primary block" data-a="healthNewToken">🔑 Schlüssel erstellen &amp; einrichten</button>`}
       <p class="sub" style="font-size:12px;margin-top:10px">Android: Health Connect lässt sich von Web-Apps nicht abfragen. Dort Schritte bitte weiter von Hand eintragen.</p>
