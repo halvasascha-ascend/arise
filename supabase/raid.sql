@@ -35,6 +35,9 @@ create table if not exists public.raid_config (
 );
 -- Registrierungstag-Regel gilt erst ab diesem Tag (erster Raid am 30.11.2026: alle dürfen sofort mitkämpfen)
 alter table public.raid_config add column if not exists first_day_from date not null default '2026-12-01';
+-- Schwierigkeit: Anteil des erwarteten Gilden-Schadens der Woche, den der Boss als HP bekommt
+-- ("-1" = Boss einen Rang unter der Gilde, "0" = gleicher Rang, "1" = einen Rang darüber)
+alter table public.raid_config add column if not exists difficulty jsonb not null default '{"-1":0.45,"0":0.55,"1":0.7}';
 insert into public.raid_config (id) values (1) on conflict (id) do nothing;
 
 -- ---------- Raids, Treffer, Belohnungen ----------
@@ -144,6 +147,42 @@ begin
 end $$;
 revoke all on function public.raid_pick_boss(text) from public, anon, authenticated;
 
+-- ---------- Boss-HP: passend zu Mitgliederzahl und echter Stärke der Gilde ----------
+-- Stärke eines Mitglieds = Schaden pro Tag, den es zuletzt im Schnitt gemacht hätte
+-- (erledigte Quests der letzten 7 Tage aus dem Spielstand; neue Mitglieder: 50 %, mind. 20 %, max. 100 %).
+create or replace function public.raid_member_power(p_user uuid, p_from date, p_to date) returns numeric
+language plpgsql stable security definer set search_path = public as $$
+declare cfg public.raid_config; s jsonb; reg date; q int; full_day int; d date; f jsonb; n int := 0; got int := 0;
+begin
+  select * into cfg from public.raid_config where id = 1;
+  select data into s from public.saves where user_id = p_user;
+  select (created_at at time zone 'Europe/Berlin')::date into reg from auth.users where id = p_user;
+  q := greatest(coalesce(jsonb_array_length(s->'settings'->'quests'), 4), 4);
+  full_day := q * cfg.dmg_quest + cfg.dmg_all_bonus;                  -- maximaler Schaden an einem Tag
+  for d in select generate_series(greatest(p_from, coalesce(reg, p_from)), p_to, interval '1 day')::date loop
+    f := coalesce(s->'days'->(d::text)->'flags', '{}'::jsonb);
+    if f->>'rest' = '1' then continue; end if;                         -- Ruhetage zählen nicht
+    n := n + 1;
+    got := got + (select count(*) from jsonb_each_text(f) e where e.key like 'q\_%' and e.value = '1')::int * cfg.dmg_quest
+               + case when f->>'questsDone' = '1' then cfg.dmg_all_bonus else 0 end;
+  end loop;
+  return full_day * case when n = 0 then 0.5 else least(1, greatest(0.2, got::numeric / (full_day * n))) end;
+end $$;
+
+-- HP = Summe der Stärke aller Mitglieder × verbleibende Tage × Schwierigkeit (je nach Boss-Rang im Vergleich
+-- zum Gilden-Rang: tiefer / gleich / höher). Gerundet auf 100, mindestens 500.
+create or replace function public.raid_calc_hp(g text, p_tier text, p_from date, p_to date, p_days numeric) returns int
+language plpgsql stable security definer set search_path = public as $$
+declare cfg public.raid_config; tiers text[] := array['E','D','C','B','A','S']; gi int; diff int; total numeric;
+begin
+  select * into cfg from public.raid_config where id = 1;
+  select coalesce(round(avg(coalesce(array_position(tiers, p.rank), 1) - 1)), 0)::int into gi from public.profiles p where p.guild = g;
+  diff := greatest(-1, least(1, array_position(tiers, p_tier) - 1 - gi));
+  select coalesce(sum(public.raid_member_power(p.id, p_from, p_to)), 0) into total from public.profiles p where p.guild = g;
+  return greatest(500, round(total * p_days * coalesce((cfg.difficulty->>diff::text)::numeric, 0.55) / 100) * 100)::int;
+end $$;
+revoke all on function public.raid_member_power(uuid, date, date), public.raid_calc_hp(text, text, date, date, numeric) from public, anon, authenticated;
+
 -- ---------- Aktueller Raid der eigenen Gilde (spawnt bei Bedarf, beendet abgelaufene) ----------
 create or replace function public.raid_current() returns json
 language plpgsql security definer set search_path = public as $$
@@ -162,11 +201,11 @@ begin
     select * into cfg from public.raid_config where id = 1;
     b := public.raid_pick_boss(g);
     if b.id is null then return null; end if;
-    -- nur Mitglieder, deren Quests zu Wochenbeginn schon aktiv sind (registriert vor Montag; beim ersten Raid alle)
-    select count(*) into m from public.profiles p join auth.users u on u.id = p.id
-      where p.guild = g and ((u.created_at at time zone 'Europe/Berlin')::date < ws or ws < cfg.first_day_from);
+    select count(*) into m from public.profiles p where p.guild = g;
     m := greatest(m, 1);
-    hp := round(cfg.base_hp * m * coalesce((cfg.tier_mult->>b.tier)::numeric, 1));
+    -- HP aus Stärke der letzten 7 Tage × verbleibende Tage bis Sonntag 24:00 (spawnt der Raid erst mitten in der Woche, gibt es weniger HP)
+    hp := public.raid_calc_hp(g, b.tier, public.berlin_today() - 7, public.berlin_today() - 1,
+            greatest(1, ceil(extract(epoch from (((ws + 7)::timestamp at time zone 'Europe/Berlin') - now())) / 86400)));
     insert into public.raids (guild, week_start, ends_at, boss_id, boss, max_hp, hp, members)
     values (g, ws, ((ws + 7)::timestamp at time zone 'Europe/Berlin'), b.id,
             jsonb_build_object('name', b.name, 'series', b.series, 'lore', b.lore, 'icon', b.icon, 'color', b.color, 'tier', b.tier, 'image', b.image_url),

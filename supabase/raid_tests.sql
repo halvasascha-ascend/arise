@@ -26,8 +26,11 @@ begin
   assert r.id is not null, '1a: Raid wurde nicht gespawnt';
   assert extract(isodow from r.week_start) = 1, '1b: Raid beginnt nicht an einem Montag';
   assert r.ends_at = ((ws + 7)::timestamp at time zone 'Europe/Berlin'), '1c: Ende ist nicht Sonntag 24:00 deutscher Zeit';
-  assert r.members = 2, '1d: Es dürfen nur aktive Mitglieder zählen (erwartet 2, war ' || r.members || ')';
-  assert r.max_hp = round(cfg.base_hp * 2 * coalesce((cfg.tier_mult->>(r.boss->>'tier'))::numeric, 1)), '1e: HP-Formel stimmt nicht';
+  assert r.members = 3, '1d: Alle Mitglieder zählen (erwartet 3, war ' || r.members || ')';
+  assert r.max_hp >= 500 and r.max_hp % 100 = 0, '1e: HP müssen mind. 500 und auf 100 gerundet sein';
+  assert r.max_hp <= 3 * (4 * cfg.dmg_quest + cfg.dmg_all_bonus) * 7, '1e2: Boss darf nicht mehr HP haben, als die Gilde in einer Woche schaffen kann';
+  -- Stärke: ohne Spielstand 50 % eines vollen Tages
+  assert public.raid_member_power(u1, ws - 7, ws - 1) = (4 * cfg.dmg_quest + cfg.dmg_all_bonus) * 0.5, '1h: Stärke ohne Verlauf sollte 50 % sein';
   assert r.hp = r.max_hp and r.status = 'active', '1f: Startzustand falsch';
   res := public.raid_current();
   select count(*) into cnt from public.raids where guild = g;
@@ -47,10 +50,12 @@ begin
 
   -- ── 3. Registrierungstag: kein Schaden ──
   perform set_config('request.jwt.claims', json_build_object('sub', u3, 'role', 'authenticated')::text, true);
-  res := public.raid_hit('pushups', false);
-  assert res->>'reason' = 'first_day', '3a: Am Registrierungstag darf kein Schaden entstehen';
-  res := public.raid_current();
-  assert (res->>'first_day')::boolean, '3b: raid_current muss first_day melden';
+  if public.berlin_today() >= cfg.first_day_from then
+    res := public.raid_hit('pushups', false);
+    assert res->>'reason' = 'first_day', '3a: Am Registrierungstag darf kein Schaden entstehen';
+    res := public.raid_current();
+    assert (res->>'first_day')::boolean, '3b: raid_current muss first_day melden';
+  end if;
 
   -- ── 4. Besiegen + Loot (alle Teilnehmer, Top 3, keine Nicht-Teilnehmer) ──
   perform set_config('request.jwt.claims', json_build_object('sub', u2, 'role', 'authenticated')::text, true);
