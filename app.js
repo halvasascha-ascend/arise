@@ -348,7 +348,7 @@ function backupReminder() {
 }
 /* ---------------- Kampfmusik (Spotify) ---------------- */
 // Standard für alle: Saschas ARISE-Playlist. Jeder kann über ✎ seine eigene eintragen.
-const MUSIC_URL = 'https://open.spotify.com/playlist/1FNKHGOEZLsmC90rJc1p2v';
+const MUSIC_URL = 'https://open.spotify.com/playlist/7iMHPMK82F7qVNppBNnSBP';
 const MUSIC_FALLBACK = 'https://open.spotify.com/search/' + encodeURIComponent('epic workout music') + '/playlists';
 const musicUrl = () => (S.settings.musicUrl || MUSIC_URL || MUSIC_FALLBACK);
 const musicBtn = () => `<div class="row" style="margin-bottom:14px"><button class="btn music grow" data-a="music">🎵 KAMPFMUSIK</button><button class="btn sm ghost" data-a="musicEdit" title="Eigene Playlist">✎</button></div>`;
