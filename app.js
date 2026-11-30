@@ -65,6 +65,8 @@ function migrateQuests(s) {
 }
 function migrate(s) {
   migrateQuests(s);
+  // Alte Playlist (vorher von Hand eingetragen) → neue Standard-Playlist verwenden
+  if (s.settings && /1FNKHGOEZLsmC90rJc1p2v/.test(s.settings.musicUrl || '')) s.settings.musicUrl = '';
   if (s.xpCurve !== 2 && s.player) {
     const r = levelFromTotal(s.player.totalXp || 0);
     s.player.level = r.level; s.player.xp = r.xp; s.xpCurve = 2;
