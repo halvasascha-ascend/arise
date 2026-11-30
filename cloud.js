@@ -331,16 +331,21 @@ const Cloud = (() => {
           <li>Oben <b>Fertig</b>. Den Kurzbefehl einmal antippen → Health-Zugriff <b>erlauben</b>. Erscheint <code>"ok":true</code>, hat es geklappt. Dann hier <b>„Jetzt abrufen“</b>.</li>
         </ol>
         <p class="sub" style="font-size:13px"><b>Findest du „Statistiken berechnen“ nicht?</b> Dann Schritt 3 weglassen. In Schritt 2 unter <b>„Gruppieren nach“</b> → <b>Tag</b> wählen, und in Schritt 4 bei <code>p_steps</code> die Variable <b>„Health-Stichproben“</b> nehmen. ARISE liest die Zahl daraus.</p>
-        <h3 class="mt" style="font-size:13px;color:var(--cyan)">AUTOMATISCH AUSFÜHREN</h3>
-        <p class="sub" style="margin-top:4px">Kurzbefehle → unten <b>Automation</b> → <b>＋</b> → <b>Tageszeit</b> → z. B. <b>21:00</b> → <b>Sofort ausführen</b> → <b>Weiter</b> → <b>ARISE Schritte</b>. Wiederholen für weitere Uhrzeiten (z. B. 12:00, 18:00, 23:30).</p>
+        <h3 class="mt" style="font-size:13px;color:var(--gold)">⚠ WICHTIG: AUTOMATISCH AUSFÜHREN</h3>
+        <p class="sub" style="margin:2px 0;font-size:13px">Ohne Automation werden Schritte nur gemeldet, wenn du den Kurzbefehl startest (oder oben „▶ Kurzbefehl jetzt starten“ tippst).</p>
+        <p class="sub" style="margin-top:4px">Kurzbefehle → unten <b>Automation</b> → <b>＋</b> oben rechts (oder in der Mitte <b>„Neue Automation“</b>) → <b>Tageszeit</b> → z. B. <b>21:00</b> → <b>Sofort ausführen</b> → <b>Weiter</b> → <b>ARISE Schritte</b>. Wiederholen für weitere Uhrzeiten (z. B. 12:00, 18:00, 23:30).</p>
         <p class="sub" style="font-size:13px">Tipp: Wer den Kurzbefehl gebaut hat, kann ihn per iCloud-Link an Mitstreiter schicken. Jeder ersetzt nur ② durch seinen eigenen Schlüssel.</p>
+        ${isIOS ? '<button class="btn primary block mt" data-a="healthRun">▶ Kurzbefehl jetzt starten &amp; Schritte holen</button>' : ''}
         <div class="row mt"><button class="btn primary grow" data-a="healthSync">⟳ Jetzt abrufen</button><button class="btn sm ghost" data-a="healthNewToken">Neuer Schlüssel</button></div>`
       : `<button class="btn primary block" data-a="healthNewToken">🔑 Schlüssel erstellen &amp; einrichten</button>`}
       <p class="sub" style="font-size:12px;margin-top:10px">Android: Health Connect lässt sich von Web-Apps nicht abfragen. Dort Schritte bitte weiter von Hand eintragen.</p>
       <button class="btn ghost block mt" data-a="close">Schließen</button>`);
   }
   A.health = () => healthModal();
-  const stepsButton = () => `<button class="btn sm ghost" data-a="health" style="border-color:rgba(255,59,92,.5);color:#ff8fa3">❤ Apple Health</button>`;
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const RUN_URL = 'shortcuts://run-shortcut?name=' + encodeURIComponent('ARISE Schritte');
+  A.healthRun = () => { if (!isIOS) return toast('Das geht nur auf dem iPhone.'); S.healthRunAt = Date.now(); location.href = RUN_URL; setTimeout(() => syncSteps(true), 4000); };
+  const stepsButton = () => (user && isIOS && stepToken !== false ? `<button class="btn sm" data-a="healthRun" style="border-color:rgba(255,59,92,.6);color:#ff8fa3">▶ Schritte holen</button>` : '') + `<button class="btn sm ghost" data-a="health" style="border-color:rgba(255,59,92,.5);color:#ff8fa3">❤ Apple Health</button>`;
 
   /* ---------------- Profil & Konto ---------------- */
   function avatarHtml(src, name, size, cls = '') {
