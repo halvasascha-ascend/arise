@@ -347,22 +347,22 @@ function backupReminder() {
     <span class="sub"> – jetzt sichern ›</span></div>`;
 }
 /* ---------------- Kampfmusik (Spotify) ---------------- */
-// Fester Playlist-Link (sobald vorhanden hier eintragen). Bis dahin: Spotify-Suche nach epischen Workout-Playlists.
-const MUSIC_URL = '';
+// Standard für alle: Saschas ARISE-Playlist. Jeder kann über ✎ seine eigene eintragen.
+const MUSIC_URL = 'https://open.spotify.com/playlist/1FNKHGOEZLsmC90rJc1p2v';
 const MUSIC_FALLBACK = 'https://open.spotify.com/search/' + encodeURIComponent('epic workout music') + '/playlists';
 const musicUrl = () => (S.settings.musicUrl || MUSIC_URL || MUSIC_FALLBACK);
 const musicBtn = () => `<div class="row" style="margin-bottom:14px"><button class="btn music grow" data-a="music">🎵 KAMPFMUSIK</button><button class="btn sm ghost" data-a="musicEdit" title="Eigene Playlist">✎</button></div>`;
 A.music = () => { window.open(musicUrl(), '_blank', 'noopener'); };
 A.musicEdit = () => openModal(`<div class="win-title">🎵 KAMPFMUSIK</div>
-  <p class="sub">Der Knopf öffnet die ARISE-Playlist in Spotify. Du kannst stattdessen deine eigene Playlist eintragen: in Spotify bei der Playlist <b>⋯ → Teilen → Link kopieren</b> und hier einfügen.</p>
+  <p class="sub">Der Knopf öffnet die ARISE-Playlist von Sascha in Spotify. Du kannst stattdessen deine eigene Playlist eintragen: in Spotify bei der Playlist <b>⋯ → Teilen → Link kopieren</b> und hier einfügen.</p>
   <input id="muIn" class="input" placeholder="https://open.spotify.com/playlist/…" value="${esc(S.settings.musicUrl || '')}">
   <div class="row mt"><button class="btn ghost grow" data-a="musicReset">Standard</button><button class="btn primary grow" data-a="musicSave">Speichern</button></div>`);
 A.musicSave = () => {
   const v = ($('#muIn').value || '').trim();
   if (v && !/^(https:\/\/(open\.)?spotify\.com\/|spotify:)/.test(v)) return toast('Bitte einen Spotify-Link einfügen.', 'red');
-  S.settings.musicUrl = v; save(); closeModal(); toast(v ? '🎵 Eigene Playlist gespeichert' : '🎵 Standard-Playlist'); render();
+  S.settings.musicUrl = v; save(); closeModal(); toast(v ? '🎵 Eigene Playlist gespeichert' : '🎵 ARISE-Playlist von Sascha'); render();
 };
-A.musicReset = () => { S.settings.musicUrl = ''; save(); closeModal(); toast('🎵 Standard-Playlist'); };
+A.musicReset = () => { S.settings.musicUrl = ''; save(); closeModal(); toast('🎵 ARISE-Playlist von Sascha'); render(); };
 A.stat = ({ k }) => { if (S.player.points < 1) return; S.player.points--; S.player.stats[k] += 1; save(); render(); };
 A.setTitle = ({ t }) => { S.player.title = t; save(); render(); toast(`Titel ausgerüstet: ${t}`); };
 
