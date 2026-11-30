@@ -4,6 +4,8 @@
 --    Beim ersten Raid zählt die Leistung von heute als Stärke. Bereits verursachter Schaden bleibt.
 -- 2. Alle Spieler aus der Strafzone holen (Spielstand + Gilden-Anzeige).
 -- ============================================================
+update public.raid_config set difficulty = '{"-1":0.4,"0":0.5,"1":0.6}' where id = 1;
+
 do $$
 declare ws date := public.week_monday(public.berlin_today()); t date := public.berlin_today();
   cfg public.raid_config; r public.raids; nmax int; dmg int;
