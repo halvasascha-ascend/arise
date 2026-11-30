@@ -312,3 +312,26 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .chip.raid-title{color:var(--red);border-color:rgba(255,59,92,.5);background:rgba(255,59,92,.08)}
 .chip.raid-title.active{color:var(--gold);border-color:var(--gold)}
 .btn.music{font-family:'Orbitron';font-weight:700;letter-spacing:.12em;color:#fff;border-color:#1ed760;background:linear-gradient(180deg,rgba(30,215,96,.35),rgba(30,215,96,.1));box-shadow:0 0 14px rgba(30,215,96,.35)}
+
+/* ---------- Essen per Foto (KI) ---------- */
+.ms-photo{display:block;width:100%;max-height:260px;object-fit:cover;border:1px solid rgba(74,168,255,.4);border-radius:6px;margin:4px 0 10px}
+.ms-wait{font-family:'Orbitron';font-size:13px;letter-spacing:.08em;color:var(--cyan)}
+.ms-progress>i{width:40%;animation:msScan 1.2s ease-in-out infinite alternate}
+@keyframes msScan{from{transform:translateX(-10%)}to{transform:translateX(160%)}}
+.ms-head{display:flex;gap:12px;align-items:center;margin-bottom:8px}
+.ms-thumb{width:64px;height:64px;object-fit:cover;border-radius:6px;border:1px solid rgba(74,168,255,.4);flex:none}
+.ms-list{display:grid;gap:8px}
+.ms-item{display:flex;gap:8px;align-items:center;padding:8px;border:1px solid rgba(74,168,255,.25);border-radius:6px;background:rgba(47,125,255,.06)}
+.ms-item.off{opacity:.45}
+.ms-on{width:22px;height:22px;flex:none;accent-color:#3dffa8}
+.ms-name{padding:6px 8px;font-size:15px;font-weight:700}
+.ms-macros{font-size:13px;color:var(--muted);margin-top:4px}
+.ms-macros b{color:var(--ink)}
+.ms-conf{font-size:11px;padding:1px 6px;border-radius:3px;margin-left:4px;border:1px solid}
+.ms-conf.hoch{color:var(--green);border-color:rgba(61,255,168,.5)}
+.ms-conf.mittel{color:var(--gold);border-color:rgba(255,204,77,.5)}
+.ms-conf.niedrig{color:var(--red);border-color:rgba(255,59,92,.5)}
+.ms-g{display:flex;align-items:center;gap:4px;flex:none}
+.ms-g input{width:74px;padding:6px;text-align:right}
+.ms-total{margin-top:10px;padding:10px;border:1px solid rgba(255,204,77,.45);border-radius:6px;background:rgba(255,204,77,.07);font-size:15px}
+.ms-total b{color:var(--gold)}

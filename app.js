@@ -666,6 +666,7 @@ function vFood() {
     <div class="macro-ring">${m('kcal', t.kcal, s.kcal, '')}${m('Protein', t.p, s.protein, 'g')}${m('Kohlenh.', t.c, s.carbs, 'g')}${m('Fett', t.f, s.fat, 'g')}</div>
     <div class="row mt">
       <button class="btn primary grow" data-a="pickFood" data-mode="log">+ Lebensmittel</button>
+      <button class="btn gold" data-a="mealPhoto" title="Mahlzeit fotografieren – die KI schätzt kcal und Makros">📷 Foto</button>
       ${'BarcodeDetector' in window ? '<button class="btn" data-a="scan">▦ Scan</button>' : ''}
       <button class="btn ghost" data-a="goals" title="Ziele anpassen">🎯 Ziele</button>
     </div>
