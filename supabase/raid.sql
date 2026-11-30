@@ -37,7 +37,7 @@ create table if not exists public.raid_config (
 alter table public.raid_config add column if not exists first_day_from date not null default '2026-12-01';
 -- Schwierigkeit: Anteil des erwarteten Gilden-Schadens der Woche, den der Boss als HP bekommt
 -- ("-1" = Boss einen Rang unter der Gilde, "0" = gleicher Rang, "1" = einen Rang darüber)
-alter table public.raid_config add column if not exists difficulty jsonb not null default '{"-1":0.4,"0":0.5,"1":0.6}';
+alter table public.raid_config add column if not exists difficulty jsonb not null default '{"-1":0.7,"0":0.8,"1":0.9}';
 insert into public.raid_config (id) values (1) on conflict (id) do nothing;
 
 -- ---------- Raids, Treffer, Belohnungen ----------
