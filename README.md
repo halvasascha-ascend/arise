@@ -13,7 +13,6 @@ Alle Daten bleiben lokal auf dem Gerät (localStorage), Backup per Export/Import
 | **Bosse** | Neuer persönlicher Rekord (e1RM bzw. max. Wiederholungen) = +40 XP |
 | **Versorgung** | Proteinziel → Quest, Kalorienziel ±10 % → +20 XP am Folgetag |
 | **Wasser** | Tracker mit Schnell-Buttons, Tagesziel → automatische Wasser-Quest |
-| **Ränge** | E (1–9) · D (10) · C (20) · B (35) · A (50) · S (70) |
 | **Attribute** | Wachsen automatisch + 3 Punkte pro Level-Up |
 
 Bodyweight-Übungen mit gleichem Namen wie eine Quest (z. B. „Liegestütze“) zählen automatisch für die Quest und für die Strafquest.
