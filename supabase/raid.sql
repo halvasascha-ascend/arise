@@ -33,6 +33,8 @@ create table if not exists public.raid_config (
   tier_mult     jsonb not null default '{"E":0.7,"D":0.85,"C":1,"B":1.15,"A":1.3,"S":1.6}',
   loot          jsonb not null default '{"win_xp":150,"top3_xp":100,"participation_xp":30}'
 );
+-- Registrierungstag-Regel gilt erst ab diesem Tag (erster Raid am 30.11.2026: alle dürfen sofort mitkämpfen)
+alter table public.raid_config add column if not exists first_day_from date not null default '2026-12-01';
 insert into public.raid_config (id) values (1) on conflict (id) do nothing;
 
 -- ---------- Raids, Treffer, Belohnungen ----------
@@ -122,6 +124,26 @@ begin
   end if;
 end $$;
 
+-- ---------- Boss passend zum Rang der Gilde wählen ----------
+-- Gilden-Rang = Durchschnitt der Ränge aller Mitglieder (E=0 … S=5).
+-- 65 %: Boss im Gilden-Rang · 25 %: einen Rang höher (Herausforderung) · 10 %: einen Rang tiefer.
+-- Gibt es in dem Rang keinen Boss, wird der nächstliegende Rang genommen. Bosse, gegen die die Gilde
+-- am seltensten gekämpft hat, kommen zuerst dran (keine Wiederholung, solange es noch neue gibt).
+create or replace function public.raid_pick_boss(g text) returns public.raid_bosses
+language plpgsql security definer set search_path = public as $
+declare tiers text[] := array['E','D','C','B','A','S']; gi int; ti int; roll float := random(); b public.raid_bosses;
+begin
+  select coalesce(round(avg(coalesce(array_position(tiers, p.rank), 1) - 1)), 0)::int into gi from public.profiles p where p.guild = g;
+  ti := case when roll < 0.65 then gi when roll < 0.90 then least(gi + 1, 5) else greatest(gi - 1, 0) end;
+  select * into b from public.raid_bosses rb where rb.active
+  order by abs(array_position(tiers, rb.tier) - 1 - ti),
+           (select count(*) from public.raids x where x.guild = g and x.boss_id = rb.id),
+           random()
+  limit 1;
+  return b;
+end $;
+revoke all on function public.raid_pick_boss(text) from public, anon, authenticated;
+
 -- ---------- Aktueller Raid der eigenen Gilde (spawnt bei Bedarf, beendet abgelaufene) ----------
 create or replace function public.raid_current() returns json
 language plpgsql security definer set search_path = public as $$
@@ -138,17 +160,11 @@ begin
   select * into r from public.raids where guild = g and week_start = ws;
   if not found then
     select * into cfg from public.raid_config where id = 1;
-    select count(*) into cnt from public.raid_bosses where active;
-    if cnt = 0 then return null; end if;
-    -- zufälliger Boss, der in dieser Gilde in der aktuellen Runde noch nicht dran war
-    select count(*) into n from public.raids where guild = g;
-    select * into b from public.raid_bosses rb where rb.active
-      and rb.id not in (select boss_id from public.raids where guild = g order by week_start desc limit (n % cnt))
-    order by random() limit 1;
-    if not found then select * into b from public.raid_bosses where active order by random() limit 1; end if;
-    -- nur Mitglieder, deren Quests zu Wochenbeginn schon aktiv sind (registriert vor Montag)
+    b := public.raid_pick_boss(g);
+    if b.id is null then return null; end if;
+    -- nur Mitglieder, deren Quests zu Wochenbeginn schon aktiv sind (registriert vor Montag; beim ersten Raid alle)
     select count(*) into m from public.profiles p join auth.users u on u.id = p.id
-      where p.guild = g and (u.created_at at time zone 'Europe/Berlin')::date < ws;
+      where p.guild = g and ((u.created_at at time zone 'Europe/Berlin')::date < ws or ws < cfg.first_day_from);
     m := greatest(m, 1);
     hp := round(cfg.base_hp * m * coalesce((cfg.tier_mult->>b.tier)::numeric, 1));
     insert into public.raids (guild, week_start, ends_at, boss_id, boss, max_hp, hp, members)
@@ -171,7 +187,9 @@ begin
         where h.raid_id = r.id order by h.created_at desc limit 15) t),
     'previous', case when prev.id is null then null else
         json_build_object('id', prev.id, 'status', prev.status, 'boss', prev.boss, 'week_start', prev.week_start) end,
-    'first_day', (select (u.created_at at time zone 'Europe/Berlin')::date >= public.berlin_today() from auth.users u where u.id = auth.uid()),
+    'first_day', (select (u.created_at at time zone 'Europe/Berlin')::date >= public.berlin_today()
+                    and public.berlin_today() >= (select c.first_day_from from public.raid_config c where c.id = 1)
+                  from auth.users u where u.id = auth.uid()),
     'leader', coalesce((select gl.created_by = auth.uid() from public.guilds gl where gl.code = g), false),
     'server_now', now()
   );
@@ -186,15 +204,15 @@ begin
   if uid is null then raise exception 'Nicht angemeldet'; end if;
   if g is null then return json_build_object('ok', false, 'reason', 'no_guild'); end if;
   if p_quest_key is null or char_length(p_quest_key) not between 1 and 40 then raise exception 'Ungültige Quest'; end if;
-  -- Registrierungstag: Quests (und damit Raid-Schaden) starten erst am Folgetag
-  if (select (u.created_at at time zone 'Europe/Berlin')::date from auth.users u where u.id = uid) >= today then
+  select * into cfg from public.raid_config where id = 1;
+  -- Registrierungstag: Quests (und damit Raid-Schaden) starten erst am Folgetag (Ausnahme: erster Raid)
+  if today >= cfg.first_day_from and (select (u.created_at at time zone 'Europe/Berlin')::date from auth.users u where u.id = uid) >= today then
     return json_build_object('ok', false, 'reason', 'first_day');
   end if;
   perform public.raid_current();
   select * into r from public.raids where guild = g and week_start = public.week_monday(today) for update;
   if not found then return json_build_object('ok', false, 'reason', 'no_raid'); end if;
   if r.status <> 'active' then return json_build_object('ok', false, 'reason', r.status); end if;
-  select * into cfg from public.raid_config where id = 1;
   dmg := case when p_quest_key = '__all' then cfg.dmg_all_bonus else cfg.dmg_quest end;
   if coalesce(p_penalty, false) then dmg := dmg / 2; end if;   -- Strafzone halbiert den Schaden
   insert into public.raid_hits (raid_id, user_id, day, quest_key, damage) values (r.id, uid, today, p_quest_key, dmg)
@@ -266,6 +284,18 @@ create policy "boss_bild_hochladen" on storage.objects for insert to authenticat
 -- ---------- Boss-Datenbank (Auswahl pro Woche zufällig) ----------
 insert into public.raid_bosses (name, series, tier, sort, icon, color, lore) values
  ('Statue des Gottes','Solo Leveling','E',101,'🗿','#c9b27a','Wächter des Doppel-Dungeons. Lächelt, bevor er tötet.'),
+ ('Buggy','One Piece','E',102,'🤡','#e74c3c','Clown-Pirat, der in Stücke zerfällt – und sich wieder zusammensetzt.'),
+ ('Captain Morgan','One Piece','E',103,'🪓','#7f8c8d','Marine-Kapitän mit Axt statt Hand. Tyrann einer kleinen Hafenstadt.'),
+ ('Kasaka','Solo Leveling','E',104,'🐍','#2e86de','Blaue Giftzahn-Schlange. Ein Biss, und die Muskeln versagen.'),
+ ('Sumpf-Dämon','Demon Slayer','E',105,'🌑','#34495e','Taucht aus jedem Schatten auf und zieht seine Beute in die Tiefe.'),
+ ('Raditz','Dragon Ball','E',106,'🐒','#6c3483','Saiyajin-Krieger. Kam auf die Erde, um seinen Bruder zu holen.'),
+ ('Hand-Dämon','Demon Slayer','E',107,'🖐️','#556b2f','Haust seit Jahrzehnten auf dem Berg der Auswahlprüfung.'),
+ ('Kuro','One Piece','D',204,'🐈‍⬛','#2c3e50','Kapitän der Schwarzen Katzen. Schneller, als das Auge folgen kann.'),
+ ('Arlong','One Piece','D',205,'🦈','#16a085','Fischmensch mit Sägenase. Hält ein ganzes Dorf in Angst.'),
+ ('Zabuza Momochi','Naruto','D',206,'🗡️','#95a5a6','Der Dämon aus dem Nebel. Tötet, bevor man ihn hört.'),
+ ('Lächelnder Titan','Attack on Titan','D',207,'😁','#d4a373','Sein Lächeln war für viele das Letzte, was sie sahen.'),
+ ('Kyogai','Demon Slayer','D',208,'🥁','#8e44ad','Trommel-Dämon. Jeder Schlag dreht den ganzen Raum.'),
+ ('Stahlzahn-Lykan','Solo Leveling','D',209,'🐺','#7f8c8d','Anführer des Wolfsrudels im Wald der Prüfung.'),
  ('Crocodile','One Piece','D',201,'🐊','#d9a441','Wüstenkönig. Trocknet seine Gegner aus.'),
  ('Kargalgan','Solo Leveling','D',202,'👹','#6b8e23','Hoher Ork-Schamane. Seine Flüche brechen Panzer.'),
  ('Admiral Zhao','Avatar – Der Herr der Elemente','D',203,'🔥','#c0392b','Wollte den Mond selbst bezwingen.'),

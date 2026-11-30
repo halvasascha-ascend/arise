@@ -121,8 +121,9 @@ const Raid = (() => {
     }
     if (!r) return;
     const b = r.boss, P = pct(r);
-    if (!was(r.id, 'spawn')) {
-      mark(r.id, 'spawn');
+    const sid = r.id + '|' + b.name;   // neuer Boss im selben Raid (z. B. neu ausgelost) → neue Meldung
+    if (!was(sid, 'spawn')) {
+      mark(sid, 'spawn');
       sysNotify('[ SYSTEM ] Ein Boss ist erschienen!', `${b.name} (${b.series}) bedroht eure Gilde. Jede Quest ist ein Treffer.`);
       queue(`<div class="raid-alert" style="--bc:${esc(b.color || '#ff3b5c')}">
         <div class="win-title red">[ SYSTEM ] EIN BOSS IST ERSCHIENEN!</div>

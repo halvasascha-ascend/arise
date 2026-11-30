@@ -36,7 +36,7 @@ begin
       select '__all' where (s.data->'days'->(t::text)->'flags'->>'questsDone') = '1'
   ) k
   where p.guild is not null
-    and (u.created_at at time zone 'Europe/Berlin')::date < t                   -- nicht am Registrierungstag
+    and ((u.created_at at time zone 'Europe/Berlin')::date < t or t < cfg.first_day_from)   -- Registrierungstag (außer beim ersten Raid)
     and coalesce(s.data->'days'->(t::text)->'flags'->>'rest', '0') <> '1'      -- kein Ruhetag
   on conflict (raid_id, user_id, day, quest_key) do nothing;
 
