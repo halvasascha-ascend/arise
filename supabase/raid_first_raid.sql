@@ -8,7 +8,7 @@
 -- ============================================================
 do $$
 declare tiers text[] := array['E','D','C','B','A','S']; ws date := public.week_monday(public.berlin_today());
-  cfg public.raid_config; r public.raids; b public.raid_bosses; gi int; m int; hp int;
+  cfg public.raid_config; r public.raids; b public.raid_bosses; gi int; m int; nhp int;
 begin
   select * into cfg from public.raid_config where id = 1;
   if ws >= cfg.first_day_from then return; end if;   -- nur für den ersten Raid
@@ -17,10 +17,10 @@ begin
     if abs(array_position(tiers, r.boss->>'tier') - 1 - gi) <= 1 then continue; end if;
     b := public.raid_pick_boss(r.guild);
     select count(*) into m from public.profiles where guild = r.guild; m := greatest(m, 1);
-    hp := round(cfg.base_hp * m * coalesce((cfg.tier_mult->>b.tier)::numeric, 1));
-    update public.raids set boss_id = b.id, members = m, max_hp = hp,
+    nhp := round(cfg.base_hp * m * coalesce((cfg.tier_mult->>b.tier)::numeric, 1));
+    update public.raids set boss_id = b.id, members = m, max_hp = nhp,
       boss = jsonb_build_object('name', b.name, 'series', b.series, 'lore', b.lore, 'icon', b.icon, 'color', b.color, 'tier', b.tier, 'image', b.image_url),
-      hp = greatest(0, hp - coalesce((select sum(h.damage) from public.raid_hits h where h.raid_id = r.id), 0))
+      hp = greatest(0, nhp - coalesce((select sum(h.damage) from public.raid_hits h where h.raid_id = r.id), 0))
     where id = r.id;
   end loop;
 end $$;
