@@ -274,3 +274,38 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .qp-t{width:76px;padding:6px 8px}
 .qp-status{margin-top:14px;text-align:center;font-weight:700;font-size:15px}
 .kw{color:var(--gold);background:rgba(255,204,77,.1);padding:0 5px;border-radius:3px}
+
+/* ---------- Wochen-Raid ---------- */
+.raid{border-color:rgba(255,59,92,.6);box-shadow:0 0 28px rgba(255,59,92,.18)}
+.raid::before,.raid::after{border-color:var(--red)}
+.raid-head{display:flex;gap:14px;align-items:center}
+.raid-pic{position:relative;flex:none}
+.boss-icon{display:grid;place-items:center;border:2px solid var(--bc,#ff3b5c);background:radial-gradient(circle,color-mix(in srgb,var(--bc,#ff3b5c) 35%,transparent),rgba(5,7,15,.9) 70%);border-radius:8px;box-shadow:0 0 22px color-mix(in srgb,var(--bc,#ff3b5c) 55%,transparent);flex:none;animation:bossPulse 2.6s ease-in-out infinite}
+.boss-img{object-fit:cover;border:2px solid var(--bc,#ff3b5c);border-radius:8px;box-shadow:0 0 22px rgba(255,59,92,.45);flex:none;display:block}
+@keyframes bossPulse{50%{box-shadow:0 0 34px color-mix(in srgb,var(--bc,#ff3b5c) 80%,transparent)}}
+.raid-tier{font-family:'Orbitron';font-size:11px;letter-spacing:.2em;color:var(--red)}
+.raid-name{font-family:'Orbitron';font-weight:900;font-size:20px;color:#fff;line-height:1.15;overflow-wrap:anywhere;text-shadow:0 0 14px rgba(255,59,92,.6)}
+.raid-lore{font-style:italic;font-size:13px;margin-top:4px}
+.raid-hp{height:16px;border-color:rgba(255,59,92,.6)}
+.raid-hp>i{background:linear-gradient(90deg,#7a0f22,#ff3b5c);box-shadow:0 0 14px rgba(255,59,92,.7);transition:width 1.4s cubic-bezier(.2,.8,.2,1)}
+.raid-hp-mini{height:7px;margin-top:5px;border-color:rgba(255,59,92,.5)}
+.raid-hp-mini>i{background:linear-gradient(90deg,#7a0f22,#ff3b5c)}
+.raid-state{position:absolute;left:50%;bottom:-8px;transform:translateX(-50%) rotate(-8deg);font-family:'Orbitron';font-weight:900;font-size:11px;padding:2px 6px;border:2px solid;background:#05070f;white-space:nowrap}
+.raid-state.win{color:var(--gold);border-color:var(--gold)}
+.raid-state.lost{color:var(--muted);border-color:var(--muted)}
+.raid-note{font-size:14px;margin:10px 0 0;padding:8px 10px;border-left:3px solid var(--red);background:rgba(255,59,92,.07)}
+.raid-h{font-family:'Orbitron';font-size:11px;letter-spacing:.2em;color:var(--red);margin:16px 0 6px}
+.raid-rank{display:flex;align-items:center;gap:10px;padding:6px 4px;border-bottom:1px solid rgba(255,59,92,.15)}
+.raid-rank.me{background:rgba(255,59,92,.1);border-radius:4px}
+.raid-feed{font-size:14px;display:grid;gap:4px}
+.raid-mini{display:flex;align-items:center;gap:12px;cursor:pointer;border-color:rgba(255,59,92,.55);padding:10px 14px}
+.raid-mini::before,.raid-mini::after{border-color:var(--red)}
+.raid-mname{font-family:'Orbitron';font-size:13px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.raid-alert .raid-name{font-size:24px;margin-top:8px}
+.raid-alert .raid-tier{margin-top:10px}
+.loot-row{display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid rgba(255,204,77,.2)}
+.loot-b{font-size:28px}
+.trophy{display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid rgba(74,168,255,.15)}
+.trophy.escaped{opacity:.65}
+.chip.raid-title{color:var(--red);border-color:rgba(255,59,92,.5);background:rgba(255,59,92,.08)}
+.chip.raid-title.active{color:var(--gold);border-color:var(--gold)}

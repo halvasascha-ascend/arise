@@ -90,6 +90,7 @@ function log(msg, cls = '') { S.log.unshift({ t: Date.now(), msg, cls }); if (S.
 // XP-System mit Tageslimit (DAILY_XP_CAP) und linear steigenden Level-Kosten.
 // Linear steigende Kosten pro Level (300 XP für Level 1, +458 XP je Level).
 const DAILY_XP_CAP = 600;
+const MIN_QUESTS_XP = 4, EXTRA_QUEST_XP = 10;   // ab der 5. erledigten Quest gibt es Extra-XP
 const xpNeed = l => Math.round(300 + 457.93 * (l - 1));
 const RANK_LEVELS = { D: 16, C: 28, B: 32, A: 50, S: 70 };
 const rankOf = l => l >= 70 ? 'S' : l >= 50 ? 'A' : l >= 32 ? 'B' : l >= 28 ? 'C' : l >= 16 ? 'D' : 'E';
@@ -103,10 +104,10 @@ function gainXP(n, reason, opts = {}) {
   if (n <= 0) return 0;
   // Tageslimit
   S.xpGain = S.xpGain || {};
-  const room = DAILY_XP_CAP - xpToday();
+  const room = opts.noCap ? Infinity : DAILY_XP_CAP - xpToday();
   if (room <= 0) { log(`Tageslimit erreicht – keine XP für: ${reason}`, ''); toast(`Tageslimit erreicht – morgen geht's weiter`); return 0; }
   const capped = n > room; if (capped) n = room;
-  S.xpGain[today()] = xpToday() + n;
+  if (!opts.noCap) S.xpGain[today()] = xpToday() + n;
   if (capped) setTimeout(() => toast(`Tageslimit für heute erreicht`, 'gold'), 400);
   const P = S.player;
   P.xp += n; P.totalXp += n;
@@ -114,7 +115,7 @@ function gainXP(n, reason, opts = {}) {
   let ups = 0;
   while (P.xp >= xpNeed(P.level)) { P.xp -= xpNeed(P.level); P.level++; P.points += 3; ups++; }
   log(`+${n} XP · ${reason}${halved ? ' (Strafzone −50 %)' : ''}`, 'gold');
-  toast(`+${n} XP · ${reason}`, 'gold');
+  if (!opts.quiet) toast(`+${n} XP · ${reason}`, 'gold');
   if (ups) {
     log(`LEVEL UP! Level ${P.level} erreicht · +${3 * ups} Attributpunkte`, 'green');
     showLevelUp(P.level);
@@ -160,9 +161,16 @@ function evaluateQuests() {
   if (t.p >= S.settings.protein && !d.flags.protein) { d.flags.protein = 1; S.stats.proteinDays++; addStats('nutrition', 1); }
   if (d.flags.rest) { checkAchievements(); return; }
   let all = true;
-  for (const q of questList()) {
+  const ql = questList();
+  let doneCount = ql.filter(q => d.flags['q_' + q.id]).length;
+  for (const q of ql) {
     const done = questProg(q, k) >= q.target;
-    if (done && !d.flags['q_' + q.id]) { d.flags['q_' + q.id] = 1; gainXP(15, `Quest „${q.name}“`); addStats('quest', .5); }
+    if (done && !d.flags['q_' + q.id]) {
+      d.flags['q_' + q.id] = 1; doneCount++;
+      // Die ersten 4 erledigten Quests: Standard-XP. Jede weitere (bei mehr als 4 gewählten Quests): Extra-XP
+      const extra = ql.length > MIN_QUESTS_XP && doneCount > MIN_QUESTS_XP;
+      gainXP(extra ? 15 + EXTRA_QUEST_XP : 15, extra ? `Extra-Quest „${q.name}“` : `Quest „${q.name}“`); addStats('quest', extra ? .8 : .5);
+    }
     if (!done) all = false;
   }
   if (all && !d.flags.questsDone) {
@@ -172,6 +180,7 @@ function evaluateQuests() {
     addStats('quest', 2);
   }
   checkAchievements();
+  if (typeof Raid !== 'undefined') Raid.sync();
 }
 function weekStart(k) { const d = parseDk(k); const wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() - wd); return dk(d); }
 function restUsedThisWeek() {
@@ -259,6 +268,7 @@ function render() {
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   const v = { status: vStatus, quests: vQuests, dungeon: vDungeon, food: vFood, gilde: () => typeof Cloud !== 'undefined' ? Cloud.guildView() : '', log: vLog }[tab]();
   $('#view').innerHTML = v;
+  if (typeof Raid !== 'undefined') Raid.afterRender();
 }
 $('#penaltyBanner').addEventListener('click', () => { tab = 'quests'; render(); });
 document.querySelector('.tabbar').addEventListener('click', e => {
@@ -313,7 +323,7 @@ function vStatus() {
   <section class="sys-window">
     <div class="win-title">TITEL</div>
     <div class="chips">
-      ${unlocked.map(a => `<span class="chip ${P.title === a.title ? 'active' : ''}" data-a="setTitle" data-t="${esc(a.title)}" title="${esc(a.desc)}">${esc(a.title)}</span>`).join('') || '<span class="sub">Noch keine Titel – schließe deinen ersten Dungeon ab.</span>'}
+      ${unlocked.map(a => `<span class="chip ${P.title === a.title ? 'active' : ''}" data-a="setTitle" data-t="${esc(a.title)}" title="${esc(a.desc)}">${esc(a.title)}</span>`).join('')}${(S.extraTitles || []).map(t => `<span class="chip raid-title ${P.title === t.title ? 'active' : ''}" data-a="setTitle" data-t="${esc(t.title)}">${esc(t.badge)} ${esc(t.title)}</span>`).join('')}${unlocked.length || (S.extraTitles || []).length ? '' : '<span class="sub">Noch keine Titel – schließe deinen ersten Dungeon ab.</span>'}
     </div>
     <details class="mt"><summary class="sub">Gesperrte Titel (${locked.length})</summary>
       <div class="chips mt">${locked.map(a => `<span class="chip locked">${esc(a.title)} · ${esc(a.desc)}</span>`).join('')}</div>
@@ -1052,7 +1062,7 @@ A.settings = ({ focus } = {}) => {
     <p class="sub" style="margin:4px 0 8px">${fmt(s.kcal)} kcal · P ${s.protein} g · K ${s.carbs} g · F ${s.fat} g · Wasser ${fmt(s.waterGoal, 2)} L</p>
     <button class="btn sm" data-a="goals">🎯 Ernährungsziele anpassen</button>
     <h3 id="qsHead" class="mt" style="font-size:13px;color:var(--cyan)">TÄGLICHE QUESTS</h3>
-    <p class="sub">Mindestens 4 Quests · Wasser ist Pflicht · mindestens 1 sportliche Aktivität.</p>
+    <p class="sub">Mindestens 4 Quests · Wasser ist Pflicht · mindestens 1 sportliche Aktivität. Jede weitere erledigte Quest bringt Extra-XP.</p>
     <div class="chips">${s.quests.map(q => `<span class="chip">${esc(q.name)}</span>`).join('')}</div>
     <button class="btn sm mt" data-a="questPick">✎ Tägliche Quests wählen</button>
     <div style="display:none">
@@ -1118,7 +1128,7 @@ function drawQuestPick() {
       <button class="x" data-a="qpDelCustom" data-i="${i}">✕</button></div>`).join('');
   const html = `<div class="win-title">TÄGLICHE QUESTS</div>
     ${qpick.news ? '<p class="center" style="color:var(--gold);font-weight:700;margin:0 0 6px">[ SYSTEM ] Neue Regel für die tägliche Quest</p>' : ''}
-    <p class="center sub" style="margin-top:0">Wähle <b>mindestens 4</b> Quests. <b>Trinken</b> ist Pflicht, dazu <b>mindestens eine sportliche Aktivität</b>.</p>
+    <p class="center sub" style="margin-top:0">Wähle <b>mindestens 4</b> Quests. <b>Trinken</b> ist Pflicht, dazu <b>mindestens eine sportliche Aktivität</b>. Für jede Quest über 4 hinaus, die du erledigst, gibt es <b style="color:var(--gold)">Extra-XP</b>.</p>
     ${QCATS.map(([cat, label]) => {
       const items = QUEST_CATALOG.filter(c => c.cat === cat);
       if (cat === 'custom') return `<h3 class="qp-h">${label}</h3>${customs}<button class="btn sm ghost" data-a="qpAddCustom">+ Eigene Quest</button>`;

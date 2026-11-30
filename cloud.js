@@ -66,6 +66,7 @@ const Cloud = (() => {
       if (!S.player.name) { S.player.name = profile?.name || user.user_metadata?.name || ''; save(); }
       if (!S.player.name) intro();
       refreshGuild(true);
+      if (typeof Raid !== 'undefined') Raid.refresh(true);
     } catch (e) { status = navigator.onLine ? 'error' : 'offline'; lastError = errText(e); }
     render();
   }
@@ -206,6 +207,7 @@ const Cloud = (() => {
     if (error) throw error;
     profile = data; guildAt = 0; guildName = null; guildLeader = null; guildRow = false;
     await refreshGuild(true);
+    if (typeof Raid !== 'undefined') { Raid.reset(); Raid.refresh(true); }
   }
   const gTitle = () => guildName || 'Gilde ohne Namen';
   const leaderGone = () => !!guildLeader && guild.length > 0 && !guild.some(g => g.id === guildLeader);
@@ -370,6 +372,7 @@ const Cloud = (() => {
         ${motto ? `<div class="sub pmotto">„${esc(motto)}“</div>` : ''}
         <div class="cloud-chip" data-st="${user ? status : 'local'}">${chipText()}</div></div>
       <span style="color:var(--cyan);font-size:20px">›</span></section>`;
+    if (typeof Raid !== 'undefined') h += Raid.mini();
     if (user && profile && profile.guild && guild.length) {
       const list = ranked(), pos = list.findIndex(g => g.id === user.id) + 1;
       h += `<section class="sys-window guild-mini" data-a="goGuild">
@@ -403,6 +406,7 @@ const Cloud = (() => {
     </section>`;
     const list = ranked();
     const top = [list[1], list[0], list[2]];
+    const raidHtml = typeof Raid !== 'undefined' ? Raid.html() : '';
     const podium = list.length >= 2 ? `<div class="podium">${top.map((g, i) => {
       if (!g) return '<div></div>';
       const place = [2, 1, 3][i], size = place === 1 ? 88 : 66;
@@ -413,7 +417,7 @@ const Cloud = (() => {
         <div class="pod-xp">${fmt(valOf(g))} XP</div>
         <div class="block"><span>${place}</span></div></div>`;
     }).join('')}</div>` : '';
-    return `<section class="sys-window">
+    return raidHtml + `<section class="sys-window">
       <div class="win-title">⚔️ GILDE</div>
       <div class="row between" style="margin-bottom:6px">
         <div style="min-width:0"><div class="gtitle" data-a="guildRename">${esc(gTitle())}${canRename() ? ' <span class="gedit">✎</span>' : ''}</div>
@@ -625,14 +629,15 @@ const Cloud = (() => {
   A.signOut = () => confirmBox('Abmelden?', 'Dein Spielstand bleibt in der Cloud. Auf diesem Gerät bleibt eine Kopie, bis sich jemand anderes anmeldet.', async () => {
     if (S.cloud && S.cloud.dirty) await push();
     await sb.auth.signOut();
-    user = null; profile = null; status = 'off'; guild = []; localStorage.removeItem(GUILD_CACHE);
+    user = null; profile = null; status = 'off'; guild = []; if (typeof Raid !== 'undefined') Raid.reset(); localStorage.removeItem(GUILD_CACHE);
     toast('Abgemeldet.'); render();
   }, 'red');
 
   return {
     init, schedule, statusHtml, guildView, authModal, stepsButton, healthStatusLine: () => healthStatusLine(),
     refreshGuild: () => refreshGuild(false),
-    get user() { return user; },
+    get user() { return user; }, get sb() { return sb; }, get profile() { return profile; },
+    avatar: (src, name, size, cls) => avatarHtml(src, name, size, cls), myAvatar: () => myAvatar(), ago: t => ago(t), errText: e => errText(e),
     isSynced: () => !!(user && S.cloud && !S.cloud.dirty && status === 'idle'),
     configured
   };
