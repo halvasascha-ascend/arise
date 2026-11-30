@@ -52,7 +52,7 @@ const Cloud = (() => {
     document.addEventListener('visibilitychange', () => {
       if (!user) return;
       if (document.hidden) { if (S.cloud && S.cloud.dirty) { clearTimeout(pushTimer); push(); } }
-      else { reconcile().catch(() => {}); refreshGuild(); }
+      else { reconcile().catch(() => {}); refreshGuild(); syncSteps(); }
     });
   }
 
@@ -62,6 +62,7 @@ const Cloud = (() => {
       await loadProfile();
       await reconcile();
       await ensureAvatarUploaded();
+      syncSteps();
       if (!S.player.name) { S.player.name = profile?.name || user.user_metadata?.name || ''; save(); }
       if (!S.player.name) intro();
       refreshGuild(true);
@@ -262,6 +263,83 @@ const Cloud = (() => {
   A.goGuild = () => { tab = 'gilde'; refreshGuild(); render(); window.scrollTo(0, 0); };
   A.guildRefresh = () => { refreshGuild(true); push(); };
 
+  /* ---------------- Schritte aus Apple Health ---------------- */
+  // Der iPhone-Kurzbefehl meldet die Tagesschritte an report_steps(); hier holen wir sie in die Schritte-Quest.
+  const STEPS_URL = CLOUD_URL + '/rest/v1/rpc/report_steps';
+  const stepsQuest = () => S.settings.quests.find(q => !q.auto && /schritt/i.test(q.name));
+  let stepToken = null;
+  async function syncSteps(manual) {
+    if (!user) return;
+    const q = stepsQuest(); if (!q) return;
+    const { data, error } = await sb.from('step_logs').select('steps,updated_at').eq('user_id', user.id).eq('day', today()).maybeSingle();
+    if (error) { if (manual) toast(errText(error), 'red'); return; }
+    if (!data) { if (manual) toast('Heute wurden noch keine Schritte gemeldet.'); return; }
+    S.health = { steps: data.steps, at: data.updated_at, day: today() };
+    const d = day(), before = d.q[q.id] || 0;
+    if (data.steps > before) { d.q[q.id] = data.steps; evaluateQuests(); }
+    save();
+    if (manual) toast(`❤ ${fmt(data.steps)} Schritte aus Apple Health`);
+    if (tab === 'quests' || tab === 'status') render();
+  }
+  setInterval(() => { if (user && !document.hidden) syncSteps(); }, 10 * 60 * 1000);
+  function newToken() {
+    const b = crypto.getRandomValues(new Uint8Array(24));
+    return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  async function loadToken() {
+    const { data } = await sb.from('step_tokens').select('token').eq('user_id', user.id).maybeSingle();
+    stepToken = data ? data.token : null; return stepToken;
+  }
+  A.healthNewToken = async () => {
+    const token = newToken();
+    const { error } = await sb.from('step_tokens').upsert({ user_id: user.id, token });
+    if (error) return toast(errText(error), 'red');
+    stepToken = token; toast('Neuer Schlüssel erstellt'); healthModal();
+  };
+  A.healthCopy = async ({ v }) => {
+    const text = v === 'url' ? STEPS_URL : v === 'key' ? CLOUD_KEY : stepToken;
+    try { await navigator.clipboard.writeText(text); toast('Kopiert ✔'); } catch { toast(text); }
+  };
+  A.healthSync = () => syncSteps(true);
+  function healthStatusLine() {
+    const h = S.health;
+    if (!h || h.day !== today()) return '<span class="sub">Heute noch keine Schritte aus Apple Health.</span>';
+    return `<span style="color:var(--green)">❤ ${fmt(h.steps)} Schritte · gemeldet ${ago(new Date(h.at).getTime())}</span>`;
+  }
+  async function healthModal() {
+    if (!user) return toast('Dafür brauchst du ein Konto (Profil → Konto erstellen).', 'red');
+    if (stepToken === null) await loadToken();
+    const row = (label, v, val) => `<div class="hrow"><div class="grow" style="min-width:0"><div class="sub" style="font-size:12px">${label}</div><code>${esc(val)}</code></div><button class="btn sm" data-a="healthCopy" data-v="${v}">Kopieren</button></div>`;
+    openModal(`<div class="win-title">❤ APPLE HEALTH</div>
+      <p class="sub" style="margin-top:0">Web-Apps dürfen Apple Health nicht direkt lesen. Ein <b>Kurzbefehl</b> auf deinem iPhone übernimmt das: Er liest mehrmals am Tag deine Schritte und schickt sie an ARISE. Danach zählen sie automatisch für die Quest „${esc((stepsQuest() || {}).name || 'Schritte')}“.</p>
+      <p style="margin:6px 0 12px">${healthStatusLine()}</p>
+      ${stepToken ? `
+        <h3 style="font-size:13px;color:var(--cyan)">1 · DEINE DATEN FÜR DEN KURZBEFEHL</h3>
+        ${row('Dein geheimer Schlüssel (nicht weitergeben)', 'token', stepToken)}
+        ${row('Adresse (URL)', 'url', STEPS_URL)}
+        ${row('Header „apikey“', 'key', CLOUD_KEY)}
+        <h3 class="mt" style="font-size:13px;color:var(--cyan)">2 · KURZBEFEHL ANLEGEN (einmalig, ca. 3 Min.)</h3>
+        <ol class="hsteps">
+          <li>App <b>Kurzbefehle</b> → <b>+</b> → Name: <b>ARISE Schritte</b>.</li>
+          <li>Aktion <b>„Health-Stichproben suchen“</b>: Typ <b>Schritte</b>, Filter <b>Startdatum ist heute</b>.</li>
+          <li>Aktion <b>„Statistik berechnen“</b> → <b>Summe</b> der Health-Stichproben.</li>
+          <li>Aktion <b>„Datum formatieren“</b>: Aktuelles Datum, Format <b>Eigenes</b>: <code>yyyy-MM-dd</code></li>
+          <li>Aktion <b>„Inhalte von URL abrufen“</b>: URL einfügen, Methode <b>POST</b>.<br>
+            Header: <code>apikey</code> = Header-Wert von oben, <code>Content-Type</code> = <code>application/json</code>.<br>
+            Anfragetext <b>JSON</b>: <code>p_token</code> (Text) = dein Schlüssel · <code>p_day</code> (Text) = formatiertes Datum · <code>p_steps</code> (Zahl) = Summe.</li>
+          <li>Einmal antippen und ausführen. Health-Zugriff <b>erlauben</b>. Dann hier auf „Jetzt abrufen“ tippen.</li>
+        </ol>
+        <h3 class="mt" style="font-size:13px;color:var(--cyan)">3 · AUTOMATISCH AUSFÜHREN</h3>
+        <p class="sub" style="margin-top:4px">Kurzbefehle → <b>Automation</b> → <b>+</b> → <b>Tageszeit</b> (z. B. 12:00, 18:00, 21:00 und 23:30, je eine Automation) → <b>Sofort ausführen</b> → Kurzbefehl „ARISE Schritte“.</p>
+        <p class="sub" style="font-size:13px">Tipp: Wer den Kurzbefehl gebaut hat, kann ihn per iCloud-Link an Mitstreiter schicken. Jeder trägt dann nur seinen eigenen Schlüssel ein.</p>
+        <div class="row mt"><button class="btn primary grow" data-a="healthSync">⟳ Jetzt abrufen</button><button class="btn sm ghost" data-a="healthNewToken">Neuer Schlüssel</button></div>`
+      : `<button class="btn primary block" data-a="healthNewToken">🔑 Schlüssel erstellen &amp; einrichten</button>`}
+      <p class="sub" style="font-size:12px;margin-top:10px">Android: Health Connect lässt sich von Web-Apps nicht abfragen. Dort Schritte bitte weiter von Hand eintragen.</p>
+      <button class="btn ghost block mt" data-a="close">Schließen</button>`);
+  }
+  A.health = () => healthModal();
+  const stepsButton = () => `<button class="btn sm ghost" data-a="health" style="border-color:rgba(255,59,92,.5);color:#ff8fa3">❤ Apple Health</button>`;
+
   /* ---------------- Profil & Konto ---------------- */
   function avatarHtml(src, name, size, cls = '') {
     return src ? `<img class="avatar ${cls}" src="${esc(src)}" style="width:${size}px;height:${size}px" alt="">`
@@ -413,6 +491,7 @@ const Cloud = (() => {
         : `<p class="sub" style="margin:4px 0 8px">Gründe eine Gilde und schick den Code an deine Mitstreiter, oder tritt mit ihrem Code bei.</p>
           <button class="btn gold block" data-a="guildCreate">⚔️ Neue Gilde gründen</button>
           <div class="row mt"><input id="guildCode" class="input grow" placeholder="Code, z. B. ARISE-7KQ2XM" autocapitalize="characters"><button class="btn" data-a="guildJoin">Beitreten</button></div>`}
+        <button class="btn sm ghost block mt" data-a="health">❤ Schritte aus Apple Health</button>
         <div class="row mt"><button class="btn sm ghost grow" data-a="syncNow">⟳ Jetzt synchronisieren</button><button class="btn sm red grow" data-a="signOut">Abmelden</button></div>`;
     openModal(`<div class="win-title">PROFIL</div>
       <div class="center"><label style="cursor:pointer;display:inline-block;position:relative">
@@ -544,7 +623,7 @@ const Cloud = (() => {
   }, 'red');
 
   return {
-    init, schedule, statusHtml, guildView, authModal,
+    init, schedule, statusHtml, guildView, authModal, stepsButton, healthStatusLine: () => healthStatusLine(),
     refreshGuild: () => refreshGuild(false),
     get user() { return user; },
     isSynced: () => !!(user && S.cloud && !S.cloud.dirty && status === 'idle'),

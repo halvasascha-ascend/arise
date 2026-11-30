@@ -127,3 +127,46 @@ create policy "gilde_umbenennen" on public.guilds for update to authenticated
     created_by = auth.uid()
     or not exists (select 1 from public.profiles p where p.id = guilds.created_by and p.guild = guilds.code)))
   with check (code = public.my_guild() and created_by = auth.uid());
+
+-- ---------- Schritte aus Apple Health (über einen iPhone-Kurzbefehl) ----------
+-- Jeder Nutzer erzeugt in der App einen geheimen Schlüssel. Der Kurzbefehl meldet damit die Tagesschritte
+-- an report_steps(); die Funktion ordnet den Schlüssel dem Nutzer zu. Ohne Schlüssel kein Zugriff.
+create table if not exists public.step_tokens (
+  user_id    uuid primary key references auth.users on delete cascade,
+  token      text not null unique check (char_length(token) >= 24),
+  created_at timestamptz not null default now()
+);
+alter table public.step_tokens enable row level security;
+revoke all on public.step_tokens from anon;
+grant select, insert, update, delete on public.step_tokens to authenticated;
+drop policy if exists "schritt_schluessel_selbst" on public.step_tokens;
+create policy "schritt_schluessel_selbst" on public.step_tokens for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+create table if not exists public.step_logs (
+  user_id    uuid not null references auth.users on delete cascade,
+  day        date not null,
+  steps      int  not null check (steps between 0 and 200000),
+  updated_at timestamptz not null default now(),
+  primary key (user_id, day)
+);
+alter table public.step_logs enable row level security;
+revoke all on public.step_logs from anon;
+grant select on public.step_logs to authenticated;
+drop policy if exists "schritte_selbst_lesen" on public.step_logs;
+create policy "schritte_selbst_lesen" on public.step_logs for select to authenticated using (user_id = auth.uid());
+
+create or replace function public.report_steps(p_token text, p_day date, p_steps numeric)
+returns json language plpgsql security definer set search_path = public as $$
+declare uid uuid; s int;
+begin
+  select user_id into uid from public.step_tokens where token = p_token;
+  if uid is null then raise exception 'Ungültiger Schlüssel' using errcode = '28000'; end if;
+  if p_day is null or p_day < current_date - 2 or p_day > current_date + 1 then raise exception 'Ungültiges Datum'; end if;
+  s := greatest(0, least(round(coalesce(p_steps, 0))::int, 200000));
+  insert into public.step_logs (user_id, day, steps, updated_at) values (uid, p_day, s, now())
+  on conflict (user_id, day) do update set steps = greatest(public.step_logs.steps, excluded.steps), updated_at = now();
+  return json_build_object('ok', true, 'tag', p_day, 'schritte', s);
+end $$;
+revoke all on function public.report_steps(text, date, numeric) from public;
+grant execute on function public.report_steps(text, date, numeric) to anon, authenticated;

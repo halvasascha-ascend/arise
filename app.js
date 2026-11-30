@@ -360,6 +360,7 @@ function vQuests() {
           <button class="btn sm" data-a="qAdd" data-id="${q.id}" data-v="${q.step}">+${fmt(q.step, 2)}</button>
           <button class="btn sm" data-a="qAdd" data-id="${q.id}" data-v="${q.step * 5}">+${fmt(q.step * 5, 2)}</button>
           <button class="btn sm ghost" data-a="qCustom" data-id="${q.id}">Eingabe…</button>
+          ${/schritt/i.test(q.name) && typeof Cloud !== 'undefined' && Cloud.configured() ? Cloud.stepsButton() : ''}
           ${!done ? `<button class="btn sm green" data-a="qFull" data-id="${q.id}">✔ Fertig</button>` : ''}
         </div>`}
       </div>`;
