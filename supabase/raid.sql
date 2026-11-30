@@ -130,7 +130,7 @@ end $$;
 -- Gibt es in dem Rang keinen Boss, wird der nächstliegende Rang genommen. Bosse, gegen die die Gilde
 -- am seltensten gekämpft hat, kommen zuerst dran (keine Wiederholung, solange es noch neue gibt).
 create or replace function public.raid_pick_boss(g text) returns public.raid_bosses
-language plpgsql security definer set search_path = public as $
+language plpgsql security definer set search_path = public as $$
 declare tiers text[] := array['E','D','C','B','A','S']; gi int; ti int; roll float := random(); b public.raid_bosses;
 begin
   select coalesce(round(avg(coalesce(array_position(tiers, p.rank), 1) - 1)), 0)::int into gi from public.profiles p where p.guild = g;
@@ -141,7 +141,7 @@ begin
            random()
   limit 1;
   return b;
-end $;
+end $$;
 revoke all on function public.raid_pick_boss(text) from public, anon, authenticated;
 
 -- ---------- Aktueller Raid der eigenen Gilde (spawnt bei Bedarf, beendet abgelaufene) ----------
