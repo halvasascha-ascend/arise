@@ -1,0 +1,325 @@
+-- ============================================================
+-- ARISE · Wochen-Raid (Boss-Dungeon pro Gilde)
+-- Einmal im Supabase SQL Editor ausführen; kann mehrfach ausgeführt werden.
+-- Alle Schreibzugriffe laufen über security-definer-Funktionen; Tabellen sind für Nutzer nur lesbar.
+-- ============================================================
+
+-- ---------- Hilfsfunktionen: Zeit in Deutschland, Wochenbeginn (Montag) ----------
+create or replace function public.berlin_today() returns date
+language sql stable as $$ select (now() at time zone 'Europe/Berlin')::date $$;
+create or replace function public.week_monday(d date) returns date
+language sql immutable as $$ select d - (extract(isodow from d)::int - 1) $$;
+
+-- ---------- Boss-Vorlagen (im Tabelleneditor pflegbar, ohne Code) ----------
+create table if not exists public.raid_bosses (
+  id        serial primary key,
+  name      text not null unique,
+  series    text not null,
+  lore      text not null,
+  icon      text not null default '👹',
+  color     text not null default '#ff3b5c',
+  image_url text,
+  tier      text not null default 'C' check (tier in ('E','D','C','B','A','S')),
+  sort      int  not null default 100,
+  active    boolean not null default true
+);
+
+-- ---------- Einstellungen (eine Zeile) ----------
+create table if not exists public.raid_config (
+  id            int primary key default 1 check (id = 1),
+  base_hp       int not null default 2000,   -- HP pro aktivem Mitglied
+  dmg_quest     int not null default 100,    -- Schaden pro erledigter Quest
+  dmg_all_bonus int not null default 50,     -- Bonus, wenn alle Quests des Tages erledigt sind
+  tier_mult     jsonb not null default '{"E":0.7,"D":0.85,"C":1,"B":1.15,"A":1.3,"S":1.6}',
+  loot          jsonb not null default '{"win_xp":150,"top3_xp":100,"participation_xp":30}'
+);
+insert into public.raid_config (id) values (1) on conflict (id) do nothing;
+
+-- ---------- Raids, Treffer, Belohnungen ----------
+create table if not exists public.raids (
+  id          bigserial primary key,
+  guild       text not null,
+  week_start  date not null,
+  ends_at     timestamptz not null,
+  boss_id     int  not null references public.raid_bosses,
+  boss        jsonb not null,            -- Momentaufnahme des Bosses (Name, Lore, Symbol, Farbe, Rang, Bild)
+  max_hp      int  not null,
+  hp          int  not null,
+  members     int  not null,
+  status      text not null default 'active' check (status in ('active','defeated','escaped')),
+  defeated_at timestamptz,
+  created_at  timestamptz not null default now(),
+  unique (guild, week_start)
+);
+create table if not exists public.raid_hits (
+  id         bigserial primary key,
+  raid_id    bigint not null references public.raids on delete cascade,
+  user_id    uuid   not null references auth.users on delete cascade,
+  day        date   not null,
+  quest_key  text   not null check (char_length(quest_key) between 1 and 40),
+  damage     int    not null check (damage >= 0),
+  created_at timestamptz not null default now(),
+  unique (raid_id, user_id, day, quest_key)       -- jede Quest zählt einmal pro Tag
+);
+create index if not exists raid_hits_raid_idx on public.raid_hits (raid_id, created_at desc);
+create table if not exists public.raid_rewards (
+  id         bigserial primary key,
+  raid_id    bigint not null references public.raids on delete cascade,
+  user_id    uuid   not null references auth.users on delete cascade,
+  kind       text   not null check (kind in ('win','top3','participation')),
+  title      text,
+  badge      text,
+  xp         int    not null default 0,
+  claimed    boolean not null default false,
+  created_at timestamptz not null default now(),
+  unique (raid_id, user_id, kind)
+);
+
+-- ---------- Zugriff: nur lesen; nur eigene Gilde bzw. eigene Belohnungen ----------
+alter table public.raid_bosses  enable row level security;
+alter table public.raid_config  enable row level security;
+alter table public.raids        enable row level security;
+alter table public.raid_hits    enable row level security;
+alter table public.raid_rewards enable row level security;
+revoke all on public.raid_bosses, public.raid_config, public.raids, public.raid_hits, public.raid_rewards from anon, authenticated;
+grant select on public.raid_bosses, public.raid_config, public.raids, public.raid_hits, public.raid_rewards to authenticated;
+drop policy if exists "raid_bosse_lesen"   on public.raid_bosses;
+drop policy if exists "raid_config_lesen"  on public.raid_config;
+drop policy if exists "raids_gilde_lesen"  on public.raids;
+drop policy if exists "raid_hits_lesen"    on public.raid_hits;
+drop policy if exists "raid_loot_selbst"   on public.raid_rewards;
+create policy "raid_bosse_lesen"  on public.raid_bosses  for select to authenticated using (true);
+create policy "raid_config_lesen" on public.raid_config  for select to authenticated using (true);
+create policy "raids_gilde_lesen" on public.raids        for select to authenticated using (guild = public.my_guild());
+create policy "raid_hits_lesen"   on public.raid_hits    for select to authenticated
+  using (exists (select 1 from public.raids r where r.id = raid_id and r.guild = public.my_guild()));
+create policy "raid_loot_selbst"  on public.raid_rewards for select to authenticated using (user_id = auth.uid());
+
+-- ---------- Belohnungen verteilen ----------
+create or replace function public.raid_award(p_raid bigint, p_won boolean) returns void
+language plpgsql security definer set search_path = public as $$
+declare cfg public.raid_config; r public.raids; bn text;
+begin
+  select * into cfg from public.raid_config where id = 1;
+  select * into r from public.raids where id = p_raid;
+  bn := r.boss->>'name';
+  if p_won then
+    insert into public.raid_rewards (raid_id, user_id, kind, title, badge, xp)
+      select p_raid, h.user_id, 'win', 'Bezwinger: ' || bn, coalesce(r.boss->>'icon', '👑'), (cfg.loot->>'win_xp')::int
+      from public.raid_hits h where h.raid_id = p_raid group by h.user_id having sum(h.damage) > 0
+    on conflict do nothing;
+    insert into public.raid_rewards (raid_id, user_id, kind, title, badge, xp)
+      select p_raid, t.user_id, 'top3', 'Champion: ' || bn, '🏆', (cfg.loot->>'top3_xp')::int
+      from (select h.user_id, sum(h.damage) s, max(h.created_at) last_hit
+            from public.raid_hits h where h.raid_id = p_raid group by h.user_id having sum(h.damage) > 0
+            order by s desc, last_hit asc limit 3) t
+    on conflict do nothing;
+  else
+    insert into public.raid_rewards (raid_id, user_id, kind, title, badge, xp)
+      select p_raid, h.user_id, 'participation', null, null, (cfg.loot->>'participation_xp')::int
+      from public.raid_hits h where h.raid_id = p_raid group by h.user_id having sum(h.damage) > 0
+    on conflict do nothing;
+  end if;
+end $$;
+
+-- ---------- Aktueller Raid der eigenen Gilde (spawnt bei Bedarf, beendet abgelaufene) ----------
+create or replace function public.raid_current() returns json
+language plpgsql security definer set search_path = public as $$
+declare g text := public.my_guild(); ws date := public.week_monday(public.berlin_today());
+  r public.raids; prev public.raids; b public.raid_bosses; cfg public.raid_config; x public.raids;
+  n int; cnt int; m int; hp int;
+begin
+  if auth.uid() is null or g is null then return null; end if;
+  -- abgelaufene Raids: Boss entkommt, Teilnahme-XP
+  for x in select * from public.raids where guild = g and status = 'active' and ends_at <= now() for update loop
+    update public.raids set status = 'escaped' where id = x.id;
+    perform public.raid_award(x.id, false);
+  end loop;
+  select * into r from public.raids where guild = g and week_start = ws;
+  if not found then
+    select * into cfg from public.raid_config where id = 1;
+    select count(*) into cnt from public.raid_bosses where active;
+    if cnt = 0 then return null; end if;
+    -- zufälliger Boss, der in dieser Gilde in der aktuellen Runde noch nicht dran war
+    select count(*) into n from public.raids where guild = g;
+    select * into b from public.raid_bosses rb where rb.active
+      and rb.id not in (select boss_id from public.raids where guild = g order by week_start desc limit (n % cnt))
+    order by random() limit 1;
+    if not found then select * into b from public.raid_bosses where active order by random() limit 1; end if;
+    -- nur Mitglieder, deren Quests zu Wochenbeginn schon aktiv sind (registriert vor Montag)
+    select count(*) into m from public.profiles p join auth.users u on u.id = p.id
+      where p.guild = g and (u.created_at at time zone 'Europe/Berlin')::date < ws;
+    m := greatest(m, 1);
+    hp := round(cfg.base_hp * m * coalesce((cfg.tier_mult->>b.tier)::numeric, 1));
+    insert into public.raids (guild, week_start, ends_at, boss_id, boss, max_hp, hp, members)
+    values (g, ws, ((ws + 7)::timestamp at time zone 'Europe/Berlin'), b.id,
+            jsonb_build_object('name', b.name, 'series', b.series, 'lore', b.lore, 'icon', b.icon, 'color', b.color, 'tier', b.tier, 'image', b.image_url),
+            hp, hp, m)
+    on conflict (guild, week_start) do nothing;
+    select * into r from public.raids where guild = g and week_start = ws;
+  end if;
+  select * into prev from public.raids where guild = g and week_start < ws order by week_start desc limit 1;
+  return json_build_object(
+    'raid', to_jsonb(r),
+    'ranking', (select coalesce(json_agg(t order by t.damage desc), '[]') from (
+        select h.user_id, p.name, p.avatar_url, sum(h.damage)::int as damage
+        from public.raid_hits h left join public.profiles p on p.id = h.user_id
+        where h.raid_id = r.id group by h.user_id, p.name, p.avatar_url) t),
+    'feed', (select coalesce(json_agg(t order by t.created_at desc), '[]') from (
+        select p.name, h.damage, h.quest_key, h.created_at
+        from public.raid_hits h left join public.profiles p on p.id = h.user_id
+        where h.raid_id = r.id order by h.created_at desc limit 15) t),
+    'previous', case when prev.id is null then null else
+        json_build_object('id', prev.id, 'status', prev.status, 'boss', prev.boss, 'week_start', prev.week_start) end,
+    'first_day', (select (u.created_at at time zone 'Europe/Berlin')::date >= public.berlin_today() from auth.users u where u.id = auth.uid()),
+    'leader', coalesce((select gl.created_by = auth.uid() from public.guilds gl where gl.code = g), false),
+    'server_now', now()
+  );
+end $$;
+
+-- ---------- Schaden: Quest erledigt → Treffer (serverseitig berechnet, atomar) ----------
+create or replace function public.raid_hit(p_quest_key text, p_penalty boolean default false) returns json
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); g text := public.my_guild(); r public.raids; cfg public.raid_config;
+  dmg int; hid bigint; newhp int; today date := public.berlin_today();
+begin
+  if uid is null then raise exception 'Nicht angemeldet'; end if;
+  if g is null then return json_build_object('ok', false, 'reason', 'no_guild'); end if;
+  if p_quest_key is null or char_length(p_quest_key) not between 1 and 40 then raise exception 'Ungültige Quest'; end if;
+  -- Registrierungstag: Quests (und damit Raid-Schaden) starten erst am Folgetag
+  if (select (u.created_at at time zone 'Europe/Berlin')::date from auth.users u where u.id = uid) >= today then
+    return json_build_object('ok', false, 'reason', 'first_day');
+  end if;
+  perform public.raid_current();
+  select * into r from public.raids where guild = g and week_start = public.week_monday(today) for update;
+  if not found then return json_build_object('ok', false, 'reason', 'no_raid'); end if;
+  if r.status <> 'active' then return json_build_object('ok', false, 'reason', r.status); end if;
+  select * into cfg from public.raid_config where id = 1;
+  dmg := case when p_quest_key = '__all' then cfg.dmg_all_bonus else cfg.dmg_quest end;
+  if coalesce(p_penalty, false) then dmg := dmg / 2; end if;   -- Strafzone halbiert den Schaden
+  insert into public.raid_hits (raid_id, user_id, day, quest_key, damage) values (r.id, uid, today, p_quest_key, dmg)
+  on conflict (raid_id, user_id, day, quest_key) do nothing returning id into hid;
+  if hid is null then return json_build_object('ok', false, 'reason', 'already'); end if;
+  update public.raids set hp = greatest(0, hp - dmg) where id = r.id returning hp into newhp;
+  if newhp = 0 then
+    update public.raids set status = 'defeated', defeated_at = now() where id = r.id;
+    perform public.raid_award(r.id, true);
+  end if;
+  return json_build_object('ok', true, 'damage', dmg, 'hp', newhp, 'max_hp', r.max_hp, 'defeated', newhp = 0);
+end $$;
+
+-- ---------- Loot abholen (einmalig) ----------
+create or replace function public.raid_claim() returns json
+language plpgsql security definer set search_path = public as $$
+declare res json;
+begin
+  if auth.uid() is null then return '[]'; end if;
+  with c as (
+    update public.raid_rewards w set claimed = true
+    where w.user_id = auth.uid() and not w.claimed
+    returning w.raid_id, w.kind, w.title, w.badge, w.xp,
+      (select r.boss->>'name' from public.raids r where r.id = w.raid_id) as boss
+  ) select coalesce(json_agg(c), '[]') into res from c;
+  return res;
+end $$;
+
+-- ---------- Trophäen: vergangene Raids der Gilde ----------
+create or replace function public.raid_history() returns json
+language sql security definer set search_path = public as $$
+  select coalesce(json_agg(t order by t.week_start desc), '[]') from (
+    select r.id, r.week_start, r.status, r.boss, r.max_hp, r.hp, r.defeated_at,
+      (select coalesce(sum(h.damage), 0) from public.raid_hits h where h.raid_id = r.id and h.user_id = auth.uid())::int as my_damage,
+      (select coalesce(json_agg(json_build_object('kind', w.kind, 'title', w.title, 'badge', w.badge, 'xp', w.xp)), '[]')
+         from public.raid_rewards w where w.raid_id = r.id and w.user_id = auth.uid()) as my_rewards
+    from public.raids r where r.guild = public.my_guild() and r.status <> 'active'
+    order by r.week_start desc limit 52) t;
+$$;
+
+-- ---------- Boss-Bild für den laufenden Raid (nur Gildenführer) ----------
+create or replace function public.raid_set_image(p_raid bigint, p_url text) returns json
+language plpgsql security definer set search_path = public as $$
+declare g text := public.my_guild();
+begin
+  if not exists (select 1 from public.guilds gl where gl.code = g and gl.created_by = auth.uid()) then
+    raise exception 'Nur der Gildenführer darf das Boss-Bild ändern';
+  end if;
+  if p_url is not null and p_url !~ '^https://[a-z0-9]+\.supabase\.co/storage/v1/object/public/boss-images/' then
+    raise exception 'Ungültige Bildadresse';
+  end if;
+  update public.raids set boss = boss || jsonb_build_object('image', p_url) where id = p_raid and guild = g;
+  return json_build_object('ok', found);
+end $$;
+
+revoke all on function public.raid_award(bigint, boolean) from public, anon, authenticated;
+revoke all on function public.raid_current(), public.raid_hit(text, boolean), public.raid_claim(), public.raid_history(), public.raid_set_image(bigint, text) from public, anon;
+grant execute on function public.raid_current(), public.raid_hit(text, boolean), public.raid_claim(), public.raid_history(), public.raid_set_image(bigint, text) to authenticated;
+
+-- ---------- Speicher für Boss-Bilder (Ordner = Gilden-Code, nur Gildenführer lädt hoch) ----------
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('boss-images', 'boss-images', true, 2097152, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do nothing;
+drop policy if exists "boss_bild_hochladen" on storage.objects;
+create policy "boss_bild_hochladen" on storage.objects for insert to authenticated
+  with check (bucket_id = 'boss-images' and (storage.foldername(name))[1] = public.my_guild()
+    and exists (select 1 from public.guilds gl where gl.code = public.my_guild() and gl.created_by = auth.uid()));
+
+-- ---------- Boss-Datenbank (Auswahl pro Woche zufällig) ----------
+insert into public.raid_bosses (name, series, tier, sort, icon, color, lore) values
+ ('Statue des Gottes','Solo Leveling','E',101,'🗿','#c9b27a','Wächter des Doppel-Dungeons. Lächelt, bevor er tötet.'),
+ ('Crocodile','One Piece','D',201,'🐊','#d9a441','Wüstenkönig. Trocknet seine Gegner aus.'),
+ ('Kargalgan','Solo Leveling','D',202,'👹','#6b8e23','Hoher Ork-Schamane. Seine Flüche brechen Panzer.'),
+ ('Admiral Zhao','Avatar – Der Herr der Elemente','D',203,'🔥','#c0392b','Wollte den Mond selbst bezwingen.'),
+ ('Enel','One Piece','C',301,'⚡','#f1c40f','Selbsternannter Gott von Skypia. Herr der Blitze.'),
+ ('Igris','Solo Leveling','C',302,'⚔️','#b22222','Der Blutrote Kommandant. Ritter ohne Furcht.'),
+ ('Combustion Man','Avatar – Der Herr der Elemente','C',303,'💥','#e67e22','Sein Blick allein lässt Mauern explodieren.'),
+ ('Rob Lucci','One Piece','C',304,'🐆','#8e6b3a','Mörder der CP9. Kalt, präzise, gnadenlos.'),
+ ('Cerberus','Solo Leveling','C',305,'🐕','#5d2e8c','Torwächter der Dämonenburg. Drei Köpfe, keine Gnade.'),
+ ('Koh, der Gesichtsdieb','Avatar – Der Herr der Elemente','C',306,'🎭','#4b6584','Zeig keine Regung, sonst nimmt er dein Gesicht.'),
+ ('Freezer','Dragon Ball','B',401,'👽','#9b59b6','Imperator des Universums. Zerstört Planeten aus Langeweile.'),
+ ('Vanica','Black Clover','B',402,'🩸','#a4161a','Blutmagierin der Dark Triad. Sucht nur den perfekten Kampf.'),
+ ('Don Quijote de Flamingo','One Piece','B',403,'🕸️','#ff69b4','Himmelsdrache unter den Piraten. Spinnt Fäden um ganze Länder.'),
+ ('Azula','Avatar – Der Herr der Elemente','B',404,'🔵','#1e90ff','Prinzessin der blauen Flammen. Perfektion um jeden Preis.'),
+ ('Kaiju Nr. 10','Kaiju Nr. 8','B',405,'🦂','#16a085','Lebt nur für den Kampf. Gibt niemals auf.'),
+ ('Baran','Solo Leveling','B',406,'👿','#c0392b','Dämonenkönig. Herrscher über Blitz und Feuer.'),
+ ('Katakuri','One Piece','B',407,'🍩','#8b0000','Sieht die Zukunft. Hat noch nie den Boden berührt.'),
+ ('Amon','Die Legende von Korra','B',408,'🎭','#7f8c8d','Nimmt Bändigern ihre Kraft – für immer.'),
+ ('Cell','Dragon Ball','A',501,'🧬','#27ae60','Das perfekte Wesen. Trägt die Kräfte der stärksten Kämpfer in sich.'),
+ ('Beru','Solo Leveling','A',502,'🐜','#2c3e50','König der Ameisen. Wurde stärker mit jedem Gefressenen.'),
+ ('Akainu','One Piece','A',503,'🌋','#e74c3c','Admiral der absoluten Gerechtigkeit. Magma kennt keine Gnade.'),
+ ('Dante','Black Clover','A',504,'🧟','#6c5ce7','Herr der Körpermagie. Wer ihn verletzt, sieht ihn heilen.'),
+ ('Feuerlord Ozai','Avatar – Der Herr der Elemente','A',505,'🔥','#d35400','Phönixkönig. Will die Welt in Flammen sehen.'),
+ ('Majin Boo','Dragon Ball','A',506,'🍬','#ff8fb1','Unberechenbar. Regeneriert sich aus jedem Fetzen.'),
+ ('Akaza','Demon Slayer','A',507,'💢','#e84393','Oberer Mond Drei. Lebt nur für den Kampf.'),
+ ('Kamish','Solo Leveling','A',508,'🐉','#8e44ad','Der Drache, der einst fünf S-Rang-Jäger tötete.'),
+ ('Megicula','Black Clover','A',509,'🌑','#636e72','Fluch-Teufel. Ihr Fluch frisst das Leben langsam auf.'),
+ ('Zaheer','Die Legende von Korra','A',510,'🌪️','#95a5a6','Lernte zu fliegen, indem er alles Irdische losließ.'),
+ ('Boros','One Punch Man','A',511,'👁️','#0984e3','Herrscher des Universums. Suchte einen würdigen Gegner.'),
+ ('Beast-Titan','Attack on Titan','A',512,'🦍','#a0522d','Wirft Felsen wie Kanonenkugeln.'),
+ ('Broly','Dragon Ball','S',601,'💚','#2ecc71','Der legendäre Super-Saiyajin. Seine Kraft kennt keine Grenze.'),
+ ('Kaido','One Piece','S',602,'🐲','#3742fa','Das stärkste Lebewesen der Welt. Kann nicht sterben.'),
+ ('Antares','Solo Leveling','S',603,'🐉','#c0392b','Monarch der Zerstörung. König aller Drachen.'),
+ ('Kaiju Nr. 9','Kaiju Nr. 8','S',604,'🧠','#00b894','Lernt und kopiert die Stärksten. Wird mit jedem Kampf gefährlicher.'),
+ ('Lucifero','Black Clover','S',605,'😈','#d63031','König der Teufel. Herrscht über die Schwerkraft selbst.'),
+ ('Vaatu','Die Legende von Korra','S',606,'🌀','#2d3436','Geist der Dunkelheit und des Chaos. Erwacht alle 10.000 Jahre.'),
+ ('Jiren','Dragon Ball','S',607,'🔴','#e74c3c','Stärkster Kämpfer des 11. Universums. Bewegt sich kaum, verliert nie.'),
+ ('Big Mom','One Piece','S',608,'🍰','#ff6b81','Kaiserin der Meere. Ihr Hunger ist unstillbar.'),
+ ('Madara Uchiha','Naruto','S',609,'🌙','#6c5ce7','Legende der Uchiha. Will die Welt in einen ewigen Traum hüllen.'),
+ ('Ryomen Sukuna','Jujutsu Kaisen','S',610,'👐','#b33939','König der Flüche. Vier Arme, kein Erbarmen.'),
+ ('Lucius Zogratis','Black Clover','S',611,'👁️','#fdcb6e','Der Seelen-Magier. Will die Welt nach seinem Bild neu formen.'),
+ ('Meruem','Hunter × Hunter','S',612,'🐜','#27ae60','König der Chimären-Ameisen. Geboren, um zu herrschen.'),
+ ('Blackbeard','One Piece','S',613,'🌑','#2d3436','Träger zweier Teufelskräfte. Verschlingt alles Licht.'),
+ ('Muzan Kibutsuji','Demon Slayer','S',614,'🩸','#8e1b1b','Urvater aller Dämonen. Fürchtet nur die Sonne.'),
+ ('Sōsuke Aizen','Bleach','S',615,'🦋','#6c5ce7','Er hat alles vorausgesehen – auch diesen Kampf.'),
+ ('Beerus','Dragon Ball','S',616,'🐈','#8e44ad','Gott der Zerstörung. Weckst du ihn, endet deine Welt.'),
+ ('Rui','Demon Slayer','D',204,'🕷️','#e84393','Unterer Mond Fünf. Spinnt eine falsche Familie aus Fäden.'),
+ ('Enmu','Demon Slayer','C',307,'💤','#6c5ce7','Unterer Mond Eins. Tötet seine Opfer im Traum.'),
+ ('Gyutaro & Daki','Demon Slayer','B',409,'🎎','#d63031','Oberer Mond Sechs. Zwei Körper, ein Leben.'),
+ ('Doma','Demon Slayer','A',513,'❄️','#74b9ff','Oberer Mond Zwei. Lächelt, während er dich einfriert.'),
+ ('Kokushibo','Demon Slayer','S',617,'🌕','#a29bfe','Oberer Mond Eins. Sechs Augen, eine Klinge aus Fleisch.'),
+ ('Jogo','Jujutsu Kaisen','B',410,'🌋','#e17055','Fluch des Vulkans. Hält die Menschheit für den wahren Fluch.'),
+ ('Hanami','Jujutsu Kaisen','B',411,'🌳','#00b894','Fluch des Waldes. Kämpft für die Erde selbst.'),
+ ('Mahito','Jujutsu Kaisen','A',514,'🖐️','#81ecec','Formt Seelen mit einer Berührung.'),
+ ('Toji Fushiguro','Jujutsu Kaisen','A',515,'🗡️','#2d3436','Der Zaubererjäger. Ohne Fluchkraft, trotzdem tödlich.'),
+ ('Kenjaku','Jujutsu Kaisen','S',618,'🧠','#636e72','Wandert seit tausend Jahren von Körper zu Körper.'),
+ ('Mahoraga','Jujutsu Kaisen','S',619,'☸️','#dfe6e9','Der göttliche General. Passt sich an jeden Angriff an.')
+on conflict (name) do nothing;
