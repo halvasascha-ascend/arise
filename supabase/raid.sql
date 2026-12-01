@@ -357,8 +357,6 @@ create policy "boss_bild_hochladen" on storage.objects for insert to authenticat
 insert into public.raid_bosses (name, series, tier, sort, icon, color, lore) values
  ('Statue des Gottes','Solo Leveling','E',101,'🗿','#c9b27a','Wächter des Doppel-Dungeons. Lächelt, bevor er tötet.'),
  ('Buggy','One Piece','E',102,'🤡','#e74c3c','Clown-Pirat, der in Stücke zerfällt – und sich wieder zusammensetzt.'),
- ('Captain Morgan','One Piece','E',103,'🪓','#7f8c8d','Marine-Kapitän mit Axt statt Hand. Tyrann einer kleinen Hafenstadt.'),
- ('Kasaka','Solo Leveling','E',104,'🐍','#2e86de','Blaue Giftzahn-Schlange. Ein Biss, und die Muskeln versagen.'),
  ('Sumpf-Dämon','Demon Slayer','E',105,'🌑','#34495e','Taucht aus jedem Schatten auf und zieht seine Beute in die Tiefe.'),
  ('Raditz','Dragon Ball','E',106,'🐒','#6c3483','Saiyajin-Krieger. Kam auf die Erde, um seinen Bruder zu holen.'),
  ('Hand-Dämon','Demon Slayer','E',107,'🖐️','#556b2f','Haust seit Jahrzehnten auf dem Berg der Auswahlprüfung.'),
@@ -367,22 +365,16 @@ insert into public.raid_bosses (name, series, tier, sort, icon, color, lore) val
  ('Zabuza Momochi','Naruto','D',206,'🗡️','#95a5a6','Der Dämon aus dem Nebel. Tötet, bevor man ihn hört.'),
  ('Lächelnder Titan','Attack on Titan','D',207,'😁','#d4a373','Sein Lächeln war für viele das Letzte, was sie sahen.'),
  ('Kyogai','Demon Slayer','D',208,'🥁','#8e44ad','Trommel-Dämon. Jeder Schlag dreht den ganzen Raum.'),
- ('Stahlzahn-Lykan','Solo Leveling','D',209,'🐺','#7f8c8d','Anführer des Wolfsrudels im Wald der Prüfung.'),
  ('Crocodile','One Piece','D',201,'🐊','#d9a441','Wüstenkönig. Trocknet seine Gegner aus.'),
  ('Kargalgan','Solo Leveling','D',202,'👹','#6b8e23','Hoher Ork-Schamane. Seine Flüche brechen Panzer.'),
- ('Admiral Zhao','Avatar – Der Herr der Elemente','D',203,'🔥','#c0392b','Wollte den Mond selbst bezwingen.'),
  ('Enel','One Piece','C',301,'⚡','#f1c40f','Selbsternannter Gott von Skypia. Herr der Blitze.'),
  ('Igris','Solo Leveling','C',302,'⚔️','#b22222','Der Blutrote Kommandant. Ritter ohne Furcht.'),
- ('Combustion Man','Avatar – Der Herr der Elemente','C',303,'💥','#e67e22','Sein Blick allein lässt Mauern explodieren.'),
  ('Rob Lucci','One Piece','C',304,'🐆','#8e6b3a','Mörder der CP9. Kalt, präzise, gnadenlos.'),
- ('Cerberus','Solo Leveling','C',305,'🐕','#5d2e8c','Torwächter der Dämonenburg. Drei Köpfe, keine Gnade.'),
- ('Koh, der Gesichtsdieb','Avatar – Der Herr der Elemente','C',306,'🎭','#4b6584','Zeig keine Regung, sonst nimmt er dein Gesicht.'),
  ('Freezer','Dragon Ball','B',401,'👽','#9b59b6','Imperator des Universums. Zerstört Planeten aus Langeweile.'),
  ('Vanica','Black Clover','B',402,'🩸','#a4161a','Blutmagierin der Dark Triad. Sucht nur den perfekten Kampf.'),
  ('Don Quijote de Flamingo','One Piece','B',403,'🕸️','#ff69b4','Himmelsdrache unter den Piraten. Spinnt Fäden um ganze Länder.'),
  ('Azula','Avatar – Der Herr der Elemente','B',404,'🔵','#1e90ff','Prinzessin der blauen Flammen. Perfektion um jeden Preis.'),
  ('Kaiju Nr. 10','Kaiju Nr. 8','B',405,'🦂','#16a085','Lebt nur für den Kampf. Gibt niemals auf.'),
- ('Baran','Solo Leveling','B',406,'👿','#c0392b','Dämonenkönig. Herrscher über Blitz und Feuer.'),
  ('Katakuri','One Piece','B',407,'🍩','#8b0000','Sieht die Zukunft. Hat noch nie den Boden berührt.'),
  ('Amon','Die Legende von Korra','B',408,'🎭','#7f8c8d','Nimmt Bändigern ihre Kraft – für immer.'),
  ('Cell','Dragon Ball','A',501,'🧬','#27ae60','Das perfekte Wesen. Trägt die Kräfte der stärksten Kämpfer in sich.'),
@@ -399,7 +391,6 @@ insert into public.raid_bosses (name, series, tier, sort, icon, color, lore) val
  ('Beast-Titan','Attack on Titan','A',512,'🦍','#a0522d','Wirft Felsen wie Kanonenkugeln.'),
  ('Broly','Dragon Ball','S',601,'💚','#2ecc71','Der legendäre Super-Saiyajin. Seine Kraft kennt keine Grenze.'),
  ('Kaido','One Piece','S',602,'🐲','#3742fa','Das stärkste Lebewesen der Welt. Kann nicht sterben.'),
- ('Antares','Solo Leveling','S',603,'🐉','#c0392b','Monarch der Zerstörung. König aller Drachen.'),
  ('Kaiju Nr. 9','Kaiju Nr. 8','S',604,'🧠','#00b894','Lernt und kopiert die Stärksten. Wird mit jedem Kampf gefährlicher.'),
  ('Lucifero','Black Clover','S',605,'😈','#d63031','König der Teufel. Herrscht über die Schwerkraft selbst.'),
  ('Vaatu','Die Legende von Korra','S',606,'🌀','#2d3436','Geist der Dunkelheit und des Chaos. Erwacht alle 10.000 Jahre.'),
@@ -423,5 +414,18 @@ insert into public.raid_bosses (name, series, tier, sort, icon, color, lore) val
  ('Mahito','Jujutsu Kaisen','A',514,'🖐️','#81ecec','Formt Seelen mit einer Berührung.'),
  ('Toji Fushiguro','Jujutsu Kaisen','A',515,'🗡️','#2d3436','Der Zaubererjäger. Ohne Fluchkraft, trotzdem tödlich.'),
  ('Kenjaku','Jujutsu Kaisen','S',618,'🧠','#636e72','Wandert seit tausend Jahren von Körper zu Körper.'),
- ('Mahoraga','Jujutsu Kaisen','S',619,'☸️','#dfe6e9','Der göttliche General. Passt sich an jeden Angriff an.')
+ ('Mahoraga','Jujutsu Kaisen','S',619,'☸️','#dfe6e9','Der göttliche General. Passt sich an jeden Angriff an.'),
+ ('Kaigaku','Demon Slayer','D',210,'🌩️','#f1c40f','Verriet die Donner-Atmung für ein Dämonenleben. Oberer Mond 6.'),
+ ('Orochimaru','Naruto','C',308,'🐍','#6c3483','Legendärer Sannin. Giert nach Unsterblichkeit und wechselt Körper wie Kleidung.'),
+ ('Gyokko','Demon Slayer','B',412,'🏺','#16a085','Oberer Mond 5. Hält sich für einen Künstler – seine Vasen sind Albträume.'),
+ ('Hantengu','Demon Slayer','A',516,'👺','#c0392b','Oberer Mond 4. Spaltet sich in seine Gefühle auf – wer den Falschen trifft, kämpft gegen viele.'),
+ ('Hisoka','Hunter × Hunter','A',517,'🃏','#e84393','Zauberkünstler und Jäger. Sucht nur Gegner, die ihn wirklich fordern.'),
+ ('Ulquiorra Cifer','Bleach','A',518,'🦇','#2ecc71','Kalter Espada Nr. 4. Für ihn ist Willenskraft nur ein Wort.'),
+ ('Garou','One Punch Man','S',620,'🐺','#7f8c8d','Das menschliche Monster. Wird mit jedem Kampf stärker.'),
+ ('Pain','Naruto','S',621,'🌀','#e67e22','Will der Welt Schmerz lehren, damit sie Frieden versteht.'),
+ ('Yhwach','Bleach','S',622,'👁️','#bdc3c7','Vater der Quincy. Sieht die Zukunft – und schreibt sie um.')
 on conflict (name) do nothing;
+
+-- Aus der Boss-Liste genommen (01.12.2026): nicht mehr auslosen, alte Raids bleiben erhalten
+update public.raid_bosses set active = false where name in ('Kasaka','Captain Morgan','Stahlzahn-Lykan','Admiral Zhao','Combustion Man','Cerberus','Koh, der Gesichtsdieb','Baran','Antares');
+update public.raid_bosses set active = true where name in ('Kaigaku','Orochimaru','Gyokko','Hantengu','Hisoka','Ulquiorra Cifer','Garou','Pain','Yhwach');
