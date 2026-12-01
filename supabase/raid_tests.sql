@@ -35,6 +35,8 @@ begin
   res := public.raid_current();
   select count(*) into cnt from public.raids where guild = g;
   assert cnt = 1, '1g: Zweiter Aufruf darf keinen zweiten Raid erzeugen';
+  assert r.motto is not null, '1h: Raid braucht ein Motto';
+  update public.raids set motto = '{"key":"__keins","name":"Test"}'::jsonb where id = r.id;   -- Schadensregeln ohne Motto-Bonus prüfen
 
   -- ── 2. Schaden: serverseitig, einmal pro Quest und Tag, Strafzone halbiert ──
   res := public.raid_hit('pushups', false);
