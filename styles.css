@@ -335,3 +335,6 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .ms-g input{width:74px;padding:6px;text-align:right}
 .ms-total{margin-top:10px;padding:10px;border:1px solid rgba(255,204,77,.45);border-radius:6px;background:rgba(255,204,77,.07);font-size:15px}
 .ms-total b{color:var(--gold)}
+.win-title.gold{color:var(--gold);border-color:rgba(255,204,77,.6);text-shadow:0 0 8px rgba(255,204,77,.7);background:rgba(255,204,77,.08)}
+.extra-quests{border-color:rgba(255,204,77,.5)}
+.extra-quests::before,.extra-quests::after{border-color:var(--gold)}

@@ -151,6 +151,17 @@ function checkAchievements() {
 function questList() {
   return S.settings.quests.map(q => q.auto === 'protein' ? { ...q, target: S.settings.protein } : q.auto === 'water' ? { ...q, target: S.settings.waterGoal } : q);
 }
+// Die ersten 4 gewählten Quests sind die tägliche Pflicht-Quest (Wasser + mind. 1 Sport immer dabei),
+// alle weiteren sind freiwillige Zusatz-Quests mit Extra-XP.
+function questSplit() {
+  const ql = questList(), core = [];
+  const add = q => { if (q && !core.includes(q) && core.length < MIN_QUESTS_XP) core.push(q); };
+  add(ql.find(q => q.auto === 'water'));
+  add(ql.find(q => q.cat === 'sport' || q.auto === 'dungeon' || /liege|sit-?up|kniebeug|schritt|klimm|plank|lauf/i.test(q.name)));
+  ql.forEach(add);
+  const core2 = ql.filter(q => core.includes(q));           // Reihenfolge wie gewählt
+  return { core: core2, extra: ql.filter(q => !core.includes(q)) };
+}
 function questProg(q, k = today()) {
   if (q.auto === 'protein') return dayTotals(k).p;
   if (q.auto === 'water') return (S.days[k]?.water || 0) / 1000;
@@ -163,17 +174,16 @@ function evaluateQuests() {
   if (t.p >= S.settings.protein && !d.flags.protein) { d.flags.protein = 1; S.stats.proteinDays++; addStats('nutrition', 1); }
   if (d.flags.rest) { checkAchievements(); return; }
   let all = true;
-  const ql = questList();
-  let doneCount = ql.filter(q => d.flags['q_' + q.id]).length;
-  for (const q of ql) {
+  const { core, extra } = questSplit();
+  for (const q of [...core, ...extra]) {
+    const isExtra = extra.includes(q);
     const done = questProg(q, k) >= q.target;
     if (done && !d.flags['q_' + q.id]) {
-      d.flags['q_' + q.id] = 1; doneCount++;
-      // Die ersten 4 erledigten Quests: Standard-XP. Jede weitere (bei mehr als 4 gewählten Quests): Extra-XP
-      const extra = ql.length > MIN_QUESTS_XP && doneCount > MIN_QUESTS_XP;
-      gainXP(extra ? 15 + EXTRA_QUEST_XP : 15, extra ? `Extra-Quest „${q.name}“` : `Quest „${q.name}“`); addStats('quest', extra ? .8 : .5);
+      d.flags['q_' + q.id] = 1;
+      // Pflicht-Quests: Standard-XP · Zusatz-Quests: Extra-XP
+      gainXP(isExtra ? 15 + EXTRA_QUEST_XP : 15, isExtra ? `Zusatz-Quest „${q.name}“` : `Quest „${q.name}“`); addStats('quest', isExtra ? .8 : .5);
     }
-    if (!done) all = false;
+    if (!done && !isExtra) all = false;                      // Zusatz-Quests sind freiwillig
   }
   if (all && !d.flags.questsDone) {
     d.flags.questsDone = 1;
@@ -283,7 +293,7 @@ document.querySelector('.tabbar').addEventListener('click', e => {
 /* ---------------- View: Status ---------------- */
 function vStatus() {
   const P = S.player, need = xpNeed(P.level), st = P.stats;
-  const t = dayTotals(today()), qs = questList(), qDone = qs.filter(q => questProg(q) >= q.target).length;
+  const t = dayTotals(today()), qs = questSplit().core, qDone = qs.filter(q => questProg(q) >= q.target).length;
   const weekAgo = Date.now() - 7 * 864e5, wk = S.workouts.filter(w => w.ts >= weekAgo).length;
   const statRow = k => `<div class="stat"><span class="name">${STAT_NAMES[k]}</span><span class="row"><span class="val">${Math.floor(st[k])}</span>${P.points ? `<button class="plus" data-a="stat" data-k="${k}">+</button>` : ''}</span></div>`;
   const unlocked = ACHIEVEMENTS.filter(a => S.achievements[a.id]);
@@ -373,7 +383,7 @@ function msToMidnight() { const n = new Date(), m = new Date(n); m.setHours(24, 
 function hms(ms) { const s = Math.floor(ms / 1000); return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`; }
 
 function vQuests() {
-  const d = day(), qs = questList(), pen = S.penalty;
+  const d = day(), { core: qs, extra: xs } = questSplit(), pen = S.penalty;
   const penaltyHtml = pen ? `
   <section class="sys-window">
     <div class="win-title red">⚠ STRAFQUEST</div>
@@ -393,7 +403,24 @@ function vQuests() {
     <div class="win-title">TÄGLICHE QUEST</div>
     <p class="center sub" style="margin-top:-6px">Vorbereitung, um stärker zu werden</p>
     ${rest ? '<p class="center" style="color:var(--cyan)">🛡 Ruhetag aktiv – heute keine Strafe.</p>' : ''}
-    ${qs.map(q => {
+    ${qs.map(q => questRow(q)).join('')}
+    ${d.flags.questsDone ? '<p class="center" style="color:var(--green);font-weight:700">QUEST ABGESCHLOSSEN · Belohnung erhalten</p>'
+      : `<p class="warn">WARNUNG: Wird die tägliche Quest nicht abgeschlossen, folgt die Strafzone.</p>`}
+    <div class="row between mt"><span class="sub">Verbleibende Zeit</span><span class="timer" id="timer">${hms(msToMidnight())}</span></div>
+  </section>
+  ${xs.length ? `<section class="sys-window extra-quests">
+    <div class="win-title gold">ZUSATZ-QUESTS</div>
+    <p class="center sub" style="margin-top:-6px">Freiwillig · jede erledigte Zusatz-Quest bringt <b style="color:var(--gold)">Extra-XP</b></p>
+    ${xs.map(q => questRow(q)).join('')}
+  </section>` : ''}
+  <div class="row">
+    <button class="btn ghost grow" data-a="restDay" ${rest || d.flags.questsDone ? 'disabled' : ''}>🛡 Ruhetag nehmen (1×/Woche)</button>
+    <button class="btn ghost" data-a="settingsQuests">✎ Quests</button>
+  </div>
+  <p class="sub center">Tipp: Übungen im Bodyweight-/Cardio-Dungeon mit gleichem Namen zählen automatisch für Quests.</p>`;
+}
+function questRow(q) {
+  {
       const p = questProg(q), done = p >= q.target;
       return `<div class="quest ${done ? 'done' : ''}">
         <span class="qname">${done ? '✔ ' : ''}${esc(q.name)}</span>
@@ -414,16 +441,7 @@ function vQuests() {
           ${!done ? `<button class="btn sm green" data-a="qFull" data-id="${q.id}">✔ Fertig</button>` : ''}
         </div>`}
       </div>`;
-    }).join('')}
-    ${d.flags.questsDone ? '<p class="center" style="color:var(--green);font-weight:700">QUEST ABGESCHLOSSEN · Belohnung erhalten</p>'
-      : `<p class="warn">WARNUNG: Wird die tägliche Quest nicht abgeschlossen, folgt die Strafzone.</p>`}
-    <div class="row between mt"><span class="sub">Verbleibende Zeit</span><span class="timer" id="timer">${hms(msToMidnight())}</span></div>
-  </section>
-  <div class="row">
-    <button class="btn ghost grow" data-a="restDay" ${rest || d.flags.questsDone ? 'disabled' : ''}>🛡 Ruhetag nehmen (1×/Woche)</button>
-    <button class="btn ghost" data-a="settingsQuests">✎ Quests</button>
-  </div>
-  <p class="sub center">Tipp: Übungen im Bodyweight-/Cardio-Dungeon mit gleichem Namen zählen automatisch für Quests.</p>`;
+  }
 }
 function penSteps(p) { return p.unit === 'km' ? [0.5, 1] : p.unit === 'Min.' ? [1, 2] : [10, 25]; }
 function addQuestProgress(id, v) {
@@ -1083,7 +1101,7 @@ A.settings = ({ focus } = {}) => {
     <p class="sub" style="margin:4px 0 8px">${fmt(s.kcal)} kcal · P ${s.protein} g · K ${s.carbs} g · F ${s.fat} g · Wasser ${fmt(s.waterGoal, 2)} L</p>
     <button class="btn sm" data-a="goals">🎯 Ernährungsziele anpassen</button>
     <h3 id="qsHead" class="mt" style="font-size:13px;color:var(--cyan)">TÄGLICHE QUESTS</h3>
-    <p class="sub">Mindestens 4 Quests · Wasser ist Pflicht · mindestens 1 sportliche Aktivität. Jede weitere erledigte Quest bringt Extra-XP.</p>
+    <p class="sub">Mindestens 4 Quests · Wasser ist Pflicht · mindestens 1 sportliche Aktivität. Ab der 5. Quest: freiwillige Zusatz-Quests mit Extra-XP.</p>
     <div class="chips">${s.quests.map(q => `<span class="chip">${esc(q.name)}</span>`).join('')}</div>
     <button class="btn sm mt" data-a="questPick">✎ Tägliche Quests wählen</button>
     <div style="display:none">
@@ -1149,7 +1167,7 @@ function drawQuestPick() {
       <button class="x" data-a="qpDelCustom" data-i="${i}">✕</button></div>`).join('');
   const html = `<div class="win-title">TÄGLICHE QUESTS</div>
     ${qpick.news ? '<p class="center" style="color:var(--gold);font-weight:700;margin:0 0 6px">[ SYSTEM ] Neue Regel für die tägliche Quest</p>' : ''}
-    <p class="center sub" style="margin-top:0">Wähle <b>mindestens 4</b> Quests. <b>Trinken</b> ist Pflicht, dazu <b>mindestens eine sportliche Aktivität</b>. Für jede Quest über 4 hinaus, die du erledigst, gibt es <b style="color:var(--gold)">Extra-XP</b>.</p>
+    <p class="center sub" style="margin-top:0">Wähle <b>mindestens 4</b> Quests. <b>Trinken</b> ist Pflicht, dazu <b>mindestens eine sportliche Aktivität</b>. Jede weitere Quest wird eine freiwillige <b style="color:var(--gold)">Zusatz-Quest mit Extra-XP</b>.</p>
     ${QCATS.map(([cat, label]) => {
       const items = QUEST_CATALOG.filter(c => c.cat === cat);
       if (cat === 'custom') return `<h3 class="qp-h">${label}</h3>${customs}<button class="btn sm ghost" data-a="qpAddCustom">+ Eigene Quest</button>`;
