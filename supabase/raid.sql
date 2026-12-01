@@ -56,6 +56,8 @@ create table if not exists public.raids (
   created_at  timestamptz not null default now(),
   unique (guild, week_start)
 );
+-- Motto der Woche: diese Quest macht doppelten Schaden ({"key": "pushups", "name": "Liegestütze"})
+alter table public.raids add column if not exists motto jsonb;
 create table if not exists public.raid_hits (
   id         bigserial primary key,
   raid_id    bigint not null references public.raids on delete cascade,
@@ -184,6 +186,29 @@ begin
 end $$;
 revoke all on function public.raid_member_power(uuid, date, date), public.raid_calc_hp(text, text, date, date, numeric) from public, anon, authenticated;
 
+-- ---------- Motto der Woche: eine Quest, die die meisten Mitglieder gewählt haben ----------
+create or replace function public.raid_pick_motto(g text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare m int; res jsonb;
+begin
+  select count(*) into m from public.profiles where guild = g;
+  with picks as (
+    select q->>'key' as key, count(*) as n
+    from public.profiles p join public.saves s on s.user_id = p.id
+    cross join lateral jsonb_array_elements(coalesce(s.data->'settings'->'quests', '[]'::jsonb)) q
+    where p.guild = g and q->>'key' in ('pushups','situps','squats','steps','pullups','plank','run','stretch','nosugar','read','meditate','sleep')
+    group by 1)
+  select jsonb_build_object('key', key, 'name', case key
+      when 'pushups' then 'Liegestütze' when 'situps' then 'Sit-ups' when 'squats' then 'Kniebeugen' when 'steps' then 'Schritte'
+      when 'pullups' then 'Klimmzüge' when 'plank' then 'Plank' when 'run' then 'Laufen' when 'stretch' then 'Dehnen / Mobility'
+      when 'nosugar' then 'Kein Zucker' when 'read' then 'Lesen' when 'meditate' then 'Meditation' else 'Schlaf' end)
+  into res from picks
+  order by (n * 2 >= greatest(m, 1)) desc, random() * n desc
+  limit 1;
+  return coalesce(res, '{"key":"pushups","name":"Liegestütze"}'::jsonb);
+end $$;
+revoke all on function public.raid_pick_motto(text) from public, anon, authenticated;
+
 -- ---------- Aktueller Raid der eigenen Gilde (spawnt bei Bedarf, beendet abgelaufene) ----------
 create or replace function public.raid_current() returns json
 language plpgsql security definer set search_path = public as $$
@@ -207,11 +232,16 @@ begin
     -- HP aus Stärke der letzten 7 Tage × verbleibende Tage bis Sonntag 24:00 (spawnt der Raid erst mitten in der Woche, gibt es weniger HP)
     hp := public.raid_calc_hp(g, b.tier, public.berlin_today() - 7, public.berlin_today() - 1,
             greatest(1, ceil(extract(epoch from (((ws + 7)::timestamp at time zone 'Europe/Berlin') - now())) / 86400)));
-    insert into public.raids (guild, week_start, ends_at, boss_id, boss, max_hp, hp, members)
+    hp := round(hp * 1.1 / 100) * 100;                       -- Motto-Quest macht doppelten Schaden → etwas mehr HP
+    insert into public.raids (guild, week_start, ends_at, boss_id, boss, max_hp, hp, members, motto)
     values (g, ws, ((ws + 7)::timestamp at time zone 'Europe/Berlin'), b.id,
             jsonb_build_object('name', b.name, 'series', b.series, 'lore', b.lore, 'icon', b.icon, 'color', b.color, 'tier', b.tier, 'image', b.image_url),
-            hp, hp, m)
-    on conflict (guild, week_start) do nothing;
+            hp, hp, m, public.raid_pick_motto(g))
+    on conflict (guild, week_start) do nothing
+    returning * into x;
+    if x.id is not null then
+      perform public.guild_post(g, null, 'raid', '⚔ Ein Boss ist erschienen: ' || b.name || ' (Rang ' || b.tier || ') · Motto: ' || (x.motto->>'name'), null);
+    end if;
     select * into r from public.raids where guild = g and week_start = ws;
   end if;
   select * into prev from public.raids where guild = g and week_start < ws order by week_start desc limit 1;
@@ -254,6 +284,7 @@ begin
   if not found then return json_build_object('ok', false, 'reason', 'no_raid'); end if;
   if r.status <> 'active' then return json_build_object('ok', false, 'reason', r.status); end if;
   dmg := case when p_quest_key = '__all' then cfg.dmg_all_bonus else cfg.dmg_quest end;
+  if r.motto->>'key' = p_quest_key then dmg := dmg * 2; end if;   -- Motto der Woche: doppelter Schaden
   if coalesce(p_penalty, false) then dmg := dmg / 2; end if;   -- Strafzone halbiert den Schaden
   insert into public.raid_hits (raid_id, user_id, day, quest_key, damage) values (r.id, uid, today, p_quest_key, dmg)
   on conflict (raid_id, user_id, day, quest_key) do nothing returning id into hid;
@@ -262,8 +293,9 @@ begin
   if newhp = 0 then
     update public.raids set status = 'defeated', defeated_at = now() where id = r.id;
     perform public.raid_award(r.id, true);
+    perform public.guild_post(g, null, 'raid', '🏆 ' || (r.boss->>'name') || ' wurde besiegt! Der letzte Treffer kam von ' || coalesce((select name from public.profiles where id = uid), 'einem Mitstreiter') || '.', null);
   end if;
-  return json_build_object('ok', true, 'damage', dmg, 'hp', newhp, 'max_hp', r.max_hp, 'defeated', newhp = 0);
+  return json_build_object('ok', true, 'damage', dmg, 'motto', r.motto->>'key' = p_quest_key, 'hp', newhp, 'max_hp', r.max_hp, 'defeated', newhp = 0);
 end $$;
 
 -- ---------- Loot abholen (einmalig) ----------
