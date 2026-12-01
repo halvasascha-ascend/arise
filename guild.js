@@ -1,0 +1,216 @@
+'use strict';
+/* ============================================================
+   ARISE · Gilde 2.0: Chat, Push, Support, Beitrittsanfragen, Admin
+   Server: supabase/guild2.sql (alle Regeln und Limits werden dort geprüft)
+   ============================================================ */
+const Guild = (() => {
+  const READ = 'arise.chatRead', PUSHSEEN = 'arise.pushSeen';
+  let msgs = [], code = null, loading = false, requests = [], pending = undefined, lastPoll = 0;
+  const ls = (k, v) => { try { if (v === undefined) return +localStorage.getItem(k) || 0; localStorage.setItem(k, String(v)); } catch { return 0; } };
+  const sb = () => Cloud.sb, me = () => Cloud.user && Cloud.user.id;
+  const myGuild = () => Cloud.profile && Cloud.profile.guild;
+  const isLeader = () => !!me() && Cloud.leader === me();
+  const nameOf = id => ((Cloud.members || []).find(g => g.id === id) || {}).name || 'Mitstreiter';
+  const errMsg = e => (e && (e.message || e.details)) ? String(e.message || e.details).replace(/^.*?:\s*/, '') : 'Fehler';
+  const hm = t => new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const dayOf = t => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+
+  /* ---------------- Laden ---------------- */
+  async function refresh(force) {
+    if (!Cloud.user || !sb() || loading || !navigator.onLine) return;
+    if (!force && Date.now() - lastPoll < 7000) return;
+    loading = true; lastPoll = Date.now();
+    try {
+      const g = myGuild();
+      if (!g) {
+        msgs = []; code = null;
+        const r = await sb().rpc('guild_my_request'); pending = r.error ? null : r.data;
+      } else {
+        pending = null;
+        if (code !== g) { code = g; msgs = []; }
+        const lastId = msgs.length ? msgs[msgs.length - 1].id : 0;
+        let q = sb().from('guild_messages').select('id,user_id,kind,body,target,created_at').eq('guild', g);
+        q = lastId ? q.gt('id', lastId).order('id', { ascending: true }).limit(100) : q.order('id', { ascending: false }).limit(40);
+        const { data, error } = await q;
+        if (!error && data && data.length) {
+          const add = lastId ? data : data.reverse();
+          msgs = msgs.concat(add).slice(-150);
+          notifyPushes(add);
+        }
+        await claimSupport();
+        if (isLeader()) { const r = await sb().rpc('guild_requests_list'); requests = r.error ? [] : (r.data || []); } else requests = [];
+      }
+    } catch { /* still */ }
+    loading = false;
+    if (tab === 'gilde') { render(); markRead(); }
+    badge();
+  }
+  setInterval(() => { if (!document.hidden) refresh(); }, 8000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(true); });
+
+  /* ---------------- Push-Meldungen an mich ---------------- */
+  function notifyPushes(list) {
+    const seen = ls(PUSHSEEN);
+    const mine = list.filter(m => m.kind === 'push' && m.target === me() && m.id > seen);
+    if (!mine.length) return;
+    ls(PUSHSEEN, Math.max(...mine.map(m => m.id)));
+    if (seen === 0 && mine.length > 3) return;   // erster Start: alte Pushes nicht nachholen
+    const m = mine[mine.length - 1];
+    toast(m.body, 'gold');
+    if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
+  }
+
+  /* ---------------- Support abholen ---------------- */
+  async function claimSupport() {
+    const { data, error } = await sb().rpc('support_claim');
+    if (error || !data || !data.length) return;
+    const t = today(), d = day(t);
+    let changed = false;
+    for (const s of data) {
+      if (s.day !== t) continue;   // Unterstützung von gestern verfällt
+      const q = S.settings.quests.find(x => (x.key || 'q:' + x.id) === s.quest_key);
+      if (!q) continue;
+      d.q[q.id] = (d.q[q.id] || 0) + Number(s.amount);
+      changed = true;
+      log(`🤝 ${s.from_name || 'Ein Mitstreiter'} hat dich unterstützt: +${fmt(s.amount, 2)} ${q.name}`, 'green');
+      toast(`🤝 ${s.from_name || 'Ein Mitstreiter'} unterstützt dich: +${fmt(s.amount, 2)} ${q.name}`, 'gold');
+    }
+    if (changed) { evaluateQuests(); save(); }
+  }
+
+  /* ---------------- Ungelesen-Punkt ---------------- */
+  const unread = () => msgs.filter(m => m.id > ls(READ) && m.user_id !== me()).length;
+  function markRead() { if (msgs.length) ls(READ, msgs[msgs.length - 1].id); badge(); }
+  function badge() {
+    const b = document.querySelector('.tabbar button[data-tab="gilde"]'); if (!b) return;
+    const n = tab === 'gilde' ? 0 : unread() + (isLeader() ? requests.length : 0);
+    let dot = b.querySelector('.tab-dot');
+    if (n && !dot) { dot = document.createElement('span'); dot.className = 'tab-dot'; b.appendChild(dot); }
+    if (dot) { if (n) dot.textContent = n > 9 ? '9+' : n; else dot.remove(); }
+  }
+
+  /* ---------------- Ansicht: Chat ---------------- */
+  function chatHtml() {
+    if (!myGuild()) return '';
+    let lastDay = '';
+    const rows = msgs.slice(-40).map(m => {
+      const d = dayOf(m.created_at), sep = d !== lastDay ? `<div class="chat-day">${d === dayOf(Date.now()) ? 'Heute' : d}</div>` : '';
+      lastDay = d;
+      if (m.kind !== 'chat') return sep + `<div class="chat-sys ${m.kind}">${esc(m.body)} <span>${hm(m.created_at)}</span></div>`;
+      const mine = m.user_id === me(), g = (Cloud.members || []).find(x => x.id === m.user_id) || {};
+      return sep + `<div class="chat-msg ${mine ? 'me' : ''}">${mine ? '' : Cloud.avatar(g.avatar_url, g.name || '?', 28)}
+        <div class="chat-bubble">${mine ? '' : `<b>${esc(g.name || 'Mitstreiter')}</b>`}${esc(m.body)}<span>${hm(m.created_at)}</span></div></div>`;
+    }).join('');
+    return `<section class="sys-window">
+      <div class="win-title">💬 GILDEN-CHAT</div>
+      <div class="chat-list" id="chatList">${rows || '<p class="empty">Noch keine Nachrichten. Schreib die erste!</p>'}</div>
+      <div class="row mt"><input id="chatIn" class="input grow" maxlength="500" placeholder="Nachricht an die Gilde…" autocomplete="off"><button class="btn primary" data-a="chatSend">Senden</button></div>
+    </section>`;
+  }
+  function afterRender() {
+    const l = document.getElementById('chatList'); if (l) l.scrollTop = l.scrollHeight;
+    if (tab === 'gilde') markRead(); else badge();
+  }
+  A.chatSend = async () => {
+    const i = $('#chatIn'); const t = (i && i.value || '').trim(); if (!t) return;
+    i.value = '';
+    const { error } = await sb().rpc('chat_send', { p_text: t });
+    if (error) { toast(errMsg(error), 'red'); i.value = t; return; }
+    await refresh(true);
+    setTimeout(() => $('#chatIn')?.focus(), 50);
+  };
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'chatIn') { e.preventDefault(); A.chatSend(); } });
+
+  /* ---------------- Push & Support ---------------- */
+  A.guildPush = async ({ id }) => {
+    const { data, error } = await sb().rpc('push_send', { p_to: id });
+    if (error) return toast(errMsg(error), 'red');
+    if (!data.ok) return toast(`${nameOf(id)} hast du heute schon gepusht.`);
+    toast(`💪 ${nameOf(id)} wurde gepusht!`, 'gold'); closeModal(); refresh(true);
+  };
+  A.guildSupport = async ({ id }) => {
+    const { data, error } = await sb().rpc('support_options', { p_to: id });
+    if (error || !data) return toast(error ? errMsg(error) : 'Nicht möglich.', 'red');
+    const qs = data.quests || [];
+    openModal(`<div class="win-title">🤝 ${esc(nameOf(id)).toUpperCase()} UNTERSTÜTZEN</div>
+      <p class="sub">Mach Wiederholungen für deinen Mitstreiter: <b>2 zählen als 1</b> bei ihm. Höchstens die Hälfte seines Ziels pro Tag, und du kannst <b>2× am Tag</b> unterstützen (heute noch ${data.sends_left}×). Deine Wiederholungen zählen nicht für dich selbst.</p>
+      ${data.sends_left ? (qs.length ? `<label class="lbl">Quest</label>
+        <select id="supQ" class="input">${qs.map(q => `<option value="${esc(q.key)}" ${q.left <= 0 ? 'disabled' : ''}>${esc(q.name)} · noch bis ${fmt(q.left * 2, 2)} ${esc(q.unit || '')} möglich</option>`).join('')}</select>
+        <label class="lbl">Deine Menge</label><input id="supN" class="input" type="number" inputmode="decimal" min="1" placeholder="z. B. 20">
+        <p id="supHint" class="sub center" style="font-size:13px"></p>
+        <button class="btn gold block" data-a="supSend" data-id="${esc(id)}">🤝 Unterstützung senden</button>`
+        : '<p class="warn">Diese Person hat keine Quests, die man unterstützen kann.</p>')
+        : '<p class="warn">Du hast heute schon 2× unterstützt. Morgen wieder!</p>'}
+      <button class="btn ghost block mt" data-a="close">Abbrechen</button>`);
+  };
+  document.addEventListener('input', e => {
+    if (e.target.id !== 'supN') return;
+    const h = $('#supHint'); if (h) h.textContent = +e.target.value > 0 ? `→ zählt als ${fmt(+e.target.value / 2, 2)} bei deinem Mitstreiter` : '';
+  });
+  A.supSend = async ({ id }) => {
+    const key = ($('#supQ') || {}).value, n = +(($('#supN') || {}).value || 0);
+    if (!key || !(n > 0)) return toast('Bitte eine Menge eingeben.', 'red');
+    const { data, error } = await sb().rpc('support_send', { p_to: id, p_key: key, p_reps: n });
+    if (error) return toast(errMsg(error), 'red');
+    if (!data.ok) return toast(data.reason === 'limit' ? 'Du hast heute schon 2× unterstützt.' : 'Für diese Quest ist heute schon genug Unterstützung da.', 'red');
+    closeModal(); toast(`🤝 Gesendet: +${fmt(data.amount, 2)} für ${nameOf(id)}`, 'gold');
+    log(`🤝 ${nameOf(id)} unterstützt (+${fmt(data.amount, 2)})`, 'green'); save(); refresh(true);
+  };
+
+  /* ---------------- Beitritt per Anfrage ---------------- */
+  async function request(codeIn) {
+    const { data, error } = await sb().rpc('guild_request', { p_code: codeIn });
+    if (error) throw new Error(errMsg(error));
+    return data;
+  }
+  A.guildCancelRequest = async () => { await sb().rpc('guild_cancel_request'); pending = null; toast('Anfrage zurückgezogen.'); render(); };
+  function pendingHtml() {
+    if (!pending) return '';
+    return `<section class="sys-window center"><div class="win-title gold">📨 ANFRAGE GESENDET</div>
+      <p>Deine Anfrage an <b>${esc(pending.name || pending.code)}</b> wartet auf den Gildenführer.</p>
+      <p class="sub">Sobald er dich annimmt, bist du automatisch in der Gilde.</p>
+      <button class="btn sm ghost" data-a="guildCancelRequest">Anfrage zurückziehen</button></section>`;
+  }
+
+  /* ---------------- Admin (Gildenführer) ---------------- */
+  function adminHtml() {
+    if (!isLeader()) return '';
+    return `<section class="sys-window admin-box">
+      <div class="win-title gold">👑 GILDENFÜHRER</div>
+      <h3 class="raid-h" style="color:var(--gold)">BEITRITTSANFRAGEN</h3>
+      ${requests.length ? requests.map(r => `<div class="member">
+          ${Cloud.avatar(r.avatar_url, r.name, 44)}
+          <div class="grow" style="min-width:0"><div class="gname">${esc(r.name || 'Spieler')}</div><div class="sub" style="font-size:12px">LV ${r.level || 1} · Rang ${esc(r.rank || 'E')}</div></div>
+          <button class="btn sm green" data-a="guildAnswer" data-id="${esc(r.user_id)}" data-v="1">✔</button>
+          <button class="btn sm red" data-a="guildAnswer" data-id="${esc(r.user_id)}" data-v="0">✖</button></div>`).join('')
+        : '<p class="sub" style="margin:4px 0">Keine offenen Anfragen.</p>'}
+      <p class="sub" style="font-size:13px">Neue Mitstreiter treten mit dem Code bei und erscheinen hier, bis du sie annimmst. Mitglieder entfernen oder die Führung übergeben: Mitglied antippen.</p>
+    </section>`;
+  }
+  A.guildAnswer = async ({ id, v }) => {
+    const { error } = await sb().rpc('guild_answer', { p_user: id, p_accept: v === '1' });
+    if (error) return toast(errMsg(error), 'red');
+    toast(v === '1' ? '🎉 Angenommen!' : 'Abgelehnt.', v === '1' ? 'gold' : '');
+    Cloud.refreshGuildNow(); refresh(true);
+  };
+  A.guildKick = ({ id }) => confirmBox(`${nameOf(id)} entfernen?`, 'Der Spieler verlässt die Gilde. Er kann später wieder eine Beitrittsanfrage stellen.', async () => {
+    const { error } = await sb().rpc('guild_kick', { p_user: id });
+    if (error) return toast(errMsg(error), 'red');
+    toast('Mitglied entfernt.'); Cloud.refreshGuildNow(); refresh(true);
+  }, 'red');
+  A.guildTransfer = ({ id }) => confirmBox(`${nameOf(id)} zum Gildenführer machen?`, 'Du gibst deine Admin-Rechte ab. Das kann nur der neue Gildenführer rückgängig machen.', async () => {
+    const { error } = await sb().rpc('guild_transfer', { p_user: id });
+    if (error) return toast(errMsg(error), 'red');
+    toast(`👑 ${nameOf(id)} ist jetzt Gildenführer.`, 'gold'); Cloud.refreshGuildNow(); refresh(true);
+  }, 'gold');
+
+  // Knöpfe im Mitglieds-Profil
+  function memberActions(id) {
+    if (!me() || id === me()) return '';
+    return `<div class="row mt"><button class="btn gold grow" data-a="guildPush" data-id="${esc(id)}">💪 Pushen</button><button class="btn grow" data-a="guildSupport" data-id="${esc(id)}">🤝 Unterstützen</button></div>
+      ${isLeader() ? `<div class="row mt"><button class="btn sm ghost grow" data-a="guildTransfer" data-id="${esc(id)}">👑 Zum Führer machen</button><button class="btn sm red grow" data-a="guildKick" data-id="${esc(id)}">Entfernen</button></div>` : ''}`;
+  }
+
+  return { refresh, chatHtml, adminHtml, pendingHtml, memberActions, afterRender, request, reset: () => { msgs = []; code = null; requests = []; pending = undefined; } };
+})();
+render();

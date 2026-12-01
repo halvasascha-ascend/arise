@@ -246,17 +246,17 @@ const Cloud = (() => {
     const code = (($('#' + (src || 'guildCode')) || {}).value || '').toUpperCase().replace(/\s+/g, '').trim();
     if (!/^[A-Z0-9-]{4,20}$/.test(code)) return toast('Ungültiger Gilden-Code.', 'red');
     try {
-      await setGuild(code);
-      const others = guild.filter(g => g.id !== user.id).length;
-      toast(others ? `Gilde beigetreten · ${others} weitere Mitglieder` : 'Beigetreten – noch keine anderen Mitglieder. Code richtig?', others ? 'gold' : 'red');
-      log(`Gilde ${code} beigetreten.`, 'gold'); save(); afterGuildChange();
+      const res = await Guild.request(code);
+      if (res.status === 'pending') { toast(`📨 Anfrage an „${res.name || code}“ gesendet – der Gildenführer muss dich annehmen.`, 'gold'); log(`Beitrittsanfrage an ${code} gesendet.`, ''); }
+      else { await loadProfile(); guildAt = 0; await refreshGuild(true); toast('Gilde beigetreten.', 'gold'); }
+      save(); Guild.reset(); Guild.refresh(true); afterGuildChange();
     } catch (e) { toast(errText(e), 'red'); }
   };
   A.guildLeave = () => confirmBox('Gilde verlassen?', 'Du verschwindest aus der Rangliste. Mit dem Code kannst du jederzeit wieder beitreten.', async () => {
     try { await setGuild(null); toast('Gilde verlassen.'); render(); } catch (e) { toast(errText(e), 'red'); }
   }, 'red');
   A.guildShare = async () => {
-    const text = `⚔️ Tritt meiner ARISE-Gilde${guildName ? ` „${guildName}“` : ''} bei!\nGilden-Code: ${profile.guild}\nApp: ${APP_URL}`;
+    const text = `⚔️ Tritt meiner ARISE-Gilde${guildName ? ` „${guildName}“` : ''} bei!\nGilden-Code: ${profile.guild} (Gilde → Code eingeben → Anfragen)\nApp: ${APP_URL}`;
     try { if (navigator.share) return await navigator.share({ text }); } catch (e) { if (e.name === 'AbortError') return; }
     try { await navigator.clipboard.writeText(text); toast('Einladung kopiert – in WhatsApp einfügen.'); } catch { toast(profile.guild); }
   };
@@ -396,13 +396,14 @@ const Cloud = (() => {
       <p class="sub">In der Gilde seht ihr euch gegenseitig mit Profilbild, Level, Rang, Serie und XP – gesamt und pro Woche.</p>
       <div class="row mt"><button class="btn primary grow" data-a="authOpen" data-v="signup">Konto erstellen</button><button class="btn grow" data-a="authOpen" data-v="login">Anmelden</button></div>
     </section>`;
-    if (!profile || !profile.guild) return `<section class="sys-window">
+    if (!profile || !profile.guild) return (typeof Guild !== 'undefined' ? Guild.pendingHtml() : '') + `<section class="sys-window">
       <div class="win-title">⚔️ GILDE</div>
       <p class="center" style="font-size:17px;font-weight:700;margin:0 0 4px">Noch in keiner Gilde</p>
       <p class="sub center">Einer gründet die Gilde und schickt den Code in die WhatsApp-Gruppe, alle anderen treten mit dem Code bei.</p>
       <button class="btn gold block" data-a="guildCreate">⚔️ Neue Gilde gründen</button>
       <label class="lbl">Code eines Mitstreiters</label>
-      <div class="row"><input id="guildCode2" class="input grow" placeholder="z. B. ARISE-7KQ2XM" autocapitalize="characters"><button class="btn" data-a="guildJoin" data-src="guildCode2">Beitreten</button></div>
+      <div class="row"><input id="guildCode2" class="input grow" placeholder="z. B. ARISE-7KQ2XM" autocapitalize="characters"><button class="btn" data-a="guildJoin" data-src="guildCode2">Anfragen</button></div>
+      <p class="sub center" style="font-size:13px">Der Gildenführer muss deine Anfrage annehmen.</p>
     </section>`;
     const list = ranked();
     const top = [list[1], list[0], list[2]];
@@ -417,7 +418,7 @@ const Cloud = (() => {
         <div class="pod-xp">${fmt(valOf(g))} XP</div>
         <div class="block"><span>${place}</span></div></div>`;
     }).join('')}</div>` : '';
-    return raidHtml + `<section class="sys-window">
+    return `<section class="sys-window">
       <div class="win-title">⚔️ GILDE</div>
       <div class="row between" style="margin-bottom:6px">
         <div style="min-width:0"><div class="gtitle" data-a="guildRename">${esc(gTitle())}${canRename() ? ' <span class="gedit">✎</span>' : ''}</div>
@@ -439,7 +440,8 @@ const Cloud = (() => {
         <div class="gxp">${fmt(valOf(g))}<small>XP</small></div>
       </div>`).join('') || '<p class="empty">Lade Gilde…</p>'}
       <div class="row mt"><button class="btn sm gold grow" data-a="guildShare">📨 Mitstreiter einladen</button><button class="btn sm ghost" data-a="guildRefresh">⟳ Aktualisieren</button></div>
-    </section>`;
+      <p class="sub center" style="font-size:12px;margin:8px 0 0">Mitglied antippen: 💪 pushen oder 🤝 unterstützen</p>
+    </section>` + (typeof Guild !== 'undefined' ? Guild.chatHtml() : '') + raidHtml + (typeof Guild !== 'undefined' ? Guild.adminHtml() : '');
   }
   A.member = ({ id }) => {
     const g = guild.find(x => x.id === id); if (!g) return;
@@ -461,6 +463,7 @@ const Cloud = (() => {
       </div>
       ${g.penalty ? '<p class="warn">⚠ Steckt gerade in der Strafzone</p>' : ''}
       <p class="sub center">Zuletzt aktiv ${ago(new Date(g.updated_at).getTime())}</p>
+      ${typeof Guild !== 'undefined' ? Guild.memberActions(g.id) : ''}
       <button class="btn primary block" data-a="close">Schließen</button>`);
   };
 
@@ -636,7 +639,8 @@ const Cloud = (() => {
   return {
     init, schedule, statusHtml, guildView, authModal, stepsButton, healthStatusLine: () => healthStatusLine(),
     refreshGuild: () => refreshGuild(false),
-    get user() { return user; }, get sb() { return sb; }, get profile() { return profile; },
+    get user() { return user; }, get sb() { return sb; }, get profile() { return profile; }, get members() { return guild; }, get leader() { return guildLeader; },
+    refreshGuildNow: async () => { guildAt = 0; await loadProfile(); await refreshGuild(true); },
     avatar: (src, name, size, cls) => avatarHtml(src, name, size, cls), myAvatar: () => myAvatar(), ago: t => ago(t), errText: e => errText(e),
     isSynced: () => !!(user && S.cloud && !S.cloud.dirty && status === 'idle'),
     configured

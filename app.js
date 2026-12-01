@@ -153,6 +153,13 @@ function questList() {
 }
 // Die ersten 4 gewählten Quests sind die tägliche Pflicht-Quest (Wasser + mind. 1 Sport immer dabei),
 // alle weiteren sind freiwillige Zusatz-Quests mit Extra-XP.
+// XP je Quest nach Schwierigkeit: 15 XP beim Standardziel, linear mit dem eigenen Ziel (5–40 XP)
+function questXP(q) {
+  if (q.auto) return 15;
+  const c = QUEST_CATALOG.find(x => x.key === q.key);
+  if (!c || !c.target || !q.target) return 15;
+  return Math.max(5, Math.min(40, Math.round(15 * q.target / c.target)));
+}
 function questSplit() {
   const ql = questList(), core = [];
   const add = q => { if (q && !core.includes(q) && core.length < MIN_QUESTS_XP) core.push(q); };
@@ -181,7 +188,7 @@ function evaluateQuests() {
     if (done && !d.flags['q_' + q.id]) {
       d.flags['q_' + q.id] = 1;
       // Pflicht-Quests: Standard-XP · Zusatz-Quests: Extra-XP
-      gainXP(isExtra ? 15 + EXTRA_QUEST_XP : 15, isExtra ? `Zusatz-Quest „${q.name}“` : `Quest „${q.name}“`); addStats('quest', isExtra ? .8 : .5);
+      gainXP(questXP(q) + (isExtra ? EXTRA_QUEST_XP : 0), isExtra ? `Zusatz-Quest „${q.name}“` : `Quest „${q.name}“`); addStats('quest', isExtra ? .8 : .5);
     }
     if (!done && !isExtra) all = false;                      // Zusatz-Quests sind freiwillig
   }
@@ -281,6 +288,7 @@ function render() {
   const v = { status: vStatus, quests: vQuests, dungeon: vDungeon, food: vFood, gilde: () => typeof Cloud !== 'undefined' ? Cloud.guildView() : '', log: vLog }[tab]();
   $('#view').innerHTML = v;
   if (typeof Raid !== 'undefined') Raid.afterRender();
+  if (typeof Guild !== 'undefined') Guild.afterRender();
 }
 $('#penaltyBanner').addEventListener('click', () => { tab = 'quests'; render(); });
 document.querySelector('.tabbar').addEventListener('click', e => {
@@ -403,7 +411,7 @@ function vQuests() {
     <div class="win-title">TÄGLICHE QUEST</div>
     <p class="center sub" style="margin-top:-6px">Vorbereitung, um stärker zu werden</p>
     ${rest ? '<p class="center" style="color:var(--cyan)">🛡 Ruhetag aktiv – heute keine Strafe.</p>' : ''}
-    ${qs.map(q => questRow(q)).join('')}
+    ${qs.map(q => questRow(q, false)).join('')}
     ${d.flags.questsDone ? '<p class="center" style="color:var(--green);font-weight:700">QUEST ABGESCHLOSSEN · Belohnung erhalten</p>'
       : `<p class="warn">WARNUNG: Wird die tägliche Quest nicht abgeschlossen, folgt die Strafzone.</p>`}
     <div class="row between mt"><span class="sub">Verbleibende Zeit</span><span class="timer" id="timer">${hms(msToMidnight())}</span></div>
@@ -411,7 +419,7 @@ function vQuests() {
   ${xs.length ? `<section class="sys-window extra-quests">
     <div class="win-title gold">ZUSATZ-QUESTS</div>
     <p class="center sub" style="margin-top:-6px">Freiwillig · jede erledigte Zusatz-Quest bringt <b style="color:var(--gold)">Extra-XP</b></p>
-    ${xs.map(q => questRow(q)).join('')}
+    ${xs.map(q => questRow(q, true)).join('')}
   </section>` : ''}
   <div class="row">
     <button class="btn ghost grow" data-a="restDay" ${rest || d.flags.questsDone ? 'disabled' : ''}>🛡 Ruhetag nehmen (1×/Woche)</button>
@@ -419,11 +427,11 @@ function vQuests() {
   </div>
   <p class="sub center">Tipp: Übungen im Bodyweight-/Cardio-Dungeon mit gleichem Namen zählen automatisch für Quests.</p>`;
 }
-function questRow(q) {
+function questRow(q, isExtra) {
   {
       const p = questProg(q), done = p >= q.target;
       return `<div class="quest ${done ? 'done' : ''}">
-        <span class="qname">${done ? '✔ ' : ''}${esc(q.name)}</span>
+        <span class="qname">${done ? '✔ ' : ''}${esc(q.name)} <span class="qxp">+${questXP(q) + (isExtra ? EXTRA_QUEST_XP : 0)} XP</span></span>
         <span class="qprog">${fmt(p, 2)} / ${fmt(q.target, 2)} ${esc(q.unit)}</span>
         ${bar(p, q.target, done ? 'green' : '')}
         ${q.auto === 'water' ? `<div class="qbtns">

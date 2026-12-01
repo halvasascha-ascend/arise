@@ -18,6 +18,8 @@ const Raid = (() => {
   const pct = r => r.max_hp ? Math.max(0, r.hp / r.max_hp * 100) : 0;
   const qName = k => k === '__all' ? 'Alle Tagesquests' : ((QUEST_CATALOG.find(c => c.key === k) || S.settings.quests.find(q => 'q:' + q.id === k) || {}).name || 'Quest');
   const qKey = q => q.key || ('q:' + q.id);
+  const motto = r => (r && r.motto && r.motto.name) ? r.motto : null;
+  const mottoHtml = r => motto(r) ? `<div class="raid-motto">🔥 MOTTO DER WOCHE: <b>${esc(r.motto.name)}</b> · doppelter Schaden</div>` : '';
   function left(ms) {
     if (ms <= 0) return 'beendet';
     const m = Math.floor(ms / 60000), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
@@ -57,17 +59,17 @@ const Raid = (() => {
     if (d.flags.questsDone) keys.push('__all');
     const todo = keys.filter(x => !S.raidSent.keys.includes(x));
     if (!todo.length) return;
-    let total = 0, defeated = false;
+    let total = 0, defeated = false, mottoHit = false;
     for (const key of todo) {
       const { data, error } = await sb().rpc('raid_hit', { p_quest_key: key, p_penalty: !!S.penalty });
       if (error) break;
       if (data && data.reason === 'first_day') { cur.first_day = true; break; }
       S.raidSent.keys.push(key);
-      if (data && data.ok) { total += data.damage; r.hp = data.hp; if (data.defeated) defeated = true; }
+      if (data && data.ok) { total += data.damage; r.hp = data.hp; if (data.defeated) defeated = true; if (data.motto) mottoHit = true; }
     }
     save();
     if (total) {
-      toast(`⚔ ${total} Schaden an ${r.boss.name}!${S.penalty ? ' (Strafzone: halber Schaden)' : ''}`, 'gold');
+      toast(`⚔ ${total} Schaden an ${r.boss.name}!${mottoHit ? ' 🔥 Motto-Treffer!' : ''}${S.penalty ? ' (Strafzone: halber Schaden)' : ''}`, 'gold');
       log(`Raid: ${total} Schaden an ${r.boss.name}`, 'gold');
     }
     await refresh(true);
@@ -124,7 +126,7 @@ const Raid = (() => {
     const sid = r.id + '|' + b.name;   // neuer Boss im selben Raid (z. B. neu ausgelost) → neue Meldung
     if (!was(sid, 'spawn')) {
       mark(sid, 'spawn');
-      sysNotify('[ SYSTEM ] Ein Boss ist erschienen!', `${b.name} (${b.series}) bedroht eure Gilde. Jede Quest ist ein Treffer.`);
+      sysNotify('[ SYSTEM ] Ein Boss ist erschienen!', `${b.name} (${b.series}) bedroht eure Gilde.${motto(r) ? ` Motto: ${r.motto.name} – doppelter Schaden!` : ''}`);
       queue(`<div class="raid-alert" style="--bc:${esc(b.color || '#ff3b5c')}">
         <div class="win-title red">[ SYSTEM ] EIN BOSS IST ERSCHIENEN!</div>
         <div class="center">${bossPic(b, 120)}
@@ -132,7 +134,8 @@ const Raid = (() => {
           <div class="raid-name">${esc(b.name)}</div><div class="sub">${esc(b.series)}</div>
           <p style="font-style:italic;margin:10px 0">„${esc(b.lore)}“</p>
           <p><b class="orb">${fmt(r.max_hp)} HP</b> · ${left(new Date(r.ends_at).getTime() - now())}</p>
-          <p class="sub" style="font-size:14px">Jede erledigte Tagesquest trifft den Boss. Besiegt ihn gemeinsam bis Sonntag 24:00 Uhr.</p>
+          ${mottoHtml(r)}
+          <p class="sub" style="font-size:14px">Jede erledigte Quest trifft den Boss. Besiegt ihn gemeinsam bis Sonntag 24:00 Uhr.</p>
           ${cur.first_day ? '<p style="color:var(--gold)">Deine ersten Quests starten morgen – dann kannst du in den Kampf einsteigen.</p>' : ''}</div>
         <button class="btn red block mt" data-a="raidGo">⚔ In den Kampf</button></div>`);
       mark(r.id, 'h50'); if (P <= 10) mark(r.id, 'h10');   // Spawn-Meldung reicht
@@ -193,6 +196,7 @@ const Raid = (() => {
           <div class="sub raid-lore">„${esc(b.lore)}“</div>
         </div>
       </div>
+      ${mottoHtml(r)}
       <div class="row between mt"><span class="orb" style="font-size:12px">HP</span><span><b class="orb">${fmt(r.hp)}</b> / ${fmt(r.max_hp)} · ${Math.ceil(P)} %</span></div>
       <div class="bar raid-hp"><i data-hp="${P}" style="width:${shownPct === null ? P : shownPct}%"></i></div>
       <div class="row between sub" style="font-size:13px;margin-top:4px"><span>⏳ ${r.status === 'active' ? left(ends) + ' (So 24:00)' : 'Raid beendet'}</span><span>Dein Schaden: <b style="color:var(--gold)">${fmt(myDmg)}</b></span></div>
@@ -201,7 +205,7 @@ const Raid = (() => {
       <h3 class="raid-h">SCHADENS-RANGLISTE</h3>
       ${rank.length ? rank.map((x, i) => `<div class="raid-rank ${x.user_id === me ? 'me' : ''}"><span class="gpos ${i === 0 ? 'first' : ''}">${i === 0 ? '👑' : i + 1}</span>${Cloud.avatar(x.user_id === me ? (Cloud.myAvatar() || x.avatar_url) : x.avatar_url, x.name, 34)}<span class="grow">${esc(x.name || 'Spieler')}</span><b class="orb">${fmt(x.damage)}</b></div>`).join('')
         : '<p class="empty" style="padding:8px">Noch kein Treffer. Wer schlägt zuerst zu?</p>'}
-      ${feed.length ? `<h3 class="raid-h">KAMPFVERLAUF</h3><div class="raid-feed">${feed.slice(0, 8).map(f => `<div><span class="sub">${Cloud.ago(new Date(f.created_at).getTime())}</span> <b>${esc(f.name || 'Spieler')}</b> trifft mit „${esc(qName(f.quest_key))}“ <span style="color:var(--red)">−${f.damage}</span></div>`).join('')}</div>` : ''}
+      ${feed.length ? `<h3 class="raid-h">KAMPFVERLAUF</h3><div class="raid-feed">${feed.slice(0, 8).map(f => `<div><span class="sub">${Cloud.ago(new Date(f.created_at).getTime())}</span> <b>${esc(f.name || 'Spieler')}</b> trifft mit „${esc(qName(f.quest_key))}“ <span style="color:var(--red)">−${f.damage}</span>${motto(r) && f.quest_key === r.motto.key ? ' 🔥' : ''}</div>`).join('')}</div>` : ''}
       <div class="row mt"><button class="btn sm ghost grow" data-a="raidHistory">🏆 Trophäen</button>${cur.leader ? '<label class="btn sm ghost grow" style="text-align:center">🖼 Boss-Bild<input type="file" id="bossImg" accept="image/jpeg,image/png,image/webp" hidden></label>' : ''}<button class="btn sm ghost" data-a="raidRefresh">⟳</button></div>
       ${notifBtn}
     </section>`;
