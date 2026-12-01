@@ -42,7 +42,11 @@ const Guild = (() => {
       }
     } catch { /* still */ }
     loading = false;
-    if (tab === 'gilde') { render(); markRead(); }
+    if (tab === 'gilde') {
+      const list = document.getElementById('chatList'), adm = document.querySelector('.admin-box');
+      if (list && !(isLeader() && requests.length && !adm)) { updateChatList(); markRead(); }
+      else { render(); markRead(); }
+    }
     badge();
   }
   setInterval(() => { if (!document.hidden) refresh(); }, 8000);
@@ -90,10 +94,18 @@ const Guild = (() => {
   }
 
   /* ---------------- Ansicht: Chat ---------------- */
-  function chatHtml() {
-    if (!myGuild()) return '';
+  function updateChatList() {
+    const l = document.getElementById('chatList'); if (!l) return;
+    const atBottom = l.scrollHeight - l.scrollTop - l.clientHeight < 60;
+    const html = chatRows();
+    if (l.dataset.sig === String(msgs.length && msgs[msgs.length - 1].id)) return;   // nichts Neues
+    l.innerHTML = html || '<p class="empty">Noch keine Nachrichten. Schreib die erste!</p>';
+    l.dataset.sig = String(msgs.length && msgs[msgs.length - 1].id);
+    if (atBottom) l.scrollTop = l.scrollHeight;
+  }
+  function chatRows() {
     let lastDay = '';
-    const rows = msgs.slice(-40).map(m => {
+    return msgs.slice(-40).map(m => {
       const d = dayOf(m.created_at), sep = d !== lastDay ? `<div class="chat-day">${d === dayOf(Date.now()) ? 'Heute' : d}</div>` : '';
       lastDay = d;
       if (m.kind !== 'chat') return sep + `<div class="chat-sys ${m.kind}">${esc(m.body)} <span>${hm(m.created_at)}</span></div>`;
@@ -101,10 +113,14 @@ const Guild = (() => {
       return sep + `<div class="chat-msg ${mine ? 'me' : ''}">${mine ? '' : Cloud.avatar(g.avatar_url, g.name || '?', 28)}
         <div class="chat-bubble">${mine ? '' : `<b>${esc(g.name || 'Mitstreiter')}</b>`}${esc(m.body)}<span>${hm(m.created_at)}</span></div></div>`;
     }).join('');
+  }
+  function chatHtml() {
+    if (!myGuild()) return '';
+    const rows = chatRows();
     return `<section class="sys-window">
       <div class="win-title">💬 GILDEN-CHAT</div>
-      <div class="chat-list" id="chatList">${rows || '<p class="empty">Noch keine Nachrichten. Schreib die erste!</p>'}</div>
-      <div class="row mt"><input id="chatIn" class="input grow" maxlength="500" placeholder="Nachricht an die Gilde…" autocomplete="off"><button class="btn primary" data-a="chatSend">Senden</button></div>
+      <div class="chat-list" id="chatList" data-sig="${msgs.length && msgs[msgs.length - 1].id}">${rows || '<p class="empty">Noch keine Nachrichten. Schreib die erste!</p>'}</div>
+      <div class="row mt"><input id="chatIn" data-keep="1" class="input grow" maxlength="500" placeholder="Nachricht an die Gilde…" autocomplete="off"><button class="btn primary" data-a="chatSend">Senden</button></div>
     </section>`;
   }
   function afterRender() {
@@ -117,9 +133,14 @@ const Guild = (() => {
     const { error } = await sb().rpc('chat_send', { p_text: t });
     if (error) { toast(errMsg(error), 'red'); i.value = t; return; }
     await refresh(true);
-    setTimeout(() => $('#chatIn')?.focus(), 50);
+    const inp = $('#chatIn'); if (inp) inp.focus({ preventScroll: true });
   };
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'chatIn') { e.preventDefault(); A.chatSend(); } });
+  // „Senden“ antippen soll die Tastatur offen lassen (Eingabefeld behält den Fokus)
+  const onSendBtn = e => e.target.closest && e.target.closest('[data-a="chatSend"]') && document.activeElement && document.activeElement.id === 'chatIn';
+  document.addEventListener('mousedown', e => { if (onSendBtn(e)) e.preventDefault(); });
+  // iPhone: Tippen auf „Senden“ selbst auslösen, damit das Eingabefeld nicht den Fokus verliert
+  document.addEventListener('touchend', e => { if (onSendBtn(e)) { e.preventDefault(); A.chatSend(); } }, { passive: false });
 
   /* ---------------- Push & Support ---------------- */
   A.guildPush = async ({ id }) => {

@@ -281,6 +281,12 @@ function bar(val, max, cls = '') {
 }
 
 function render() {
+  // Während im Chat getippt wird, nicht neu zeichnen (sonst schließt die Tastatur) – nach dem Tippen nachholen
+  const ae = document.activeElement;
+  if (ae && ae.dataset && ae.dataset.keep && document.getElementById('view').contains(ae)) {
+    if (!render.deferred) { render.deferred = true; ae.addEventListener('blur', () => { render.deferred = false; setTimeout(render, 150); }, { once: true }); }
+    return;
+  }
   checkDays();
   const P = S.player, rk = rankOf(P.level);
   $('#topRank').textContent = rk; $('#topRank').className = 'rank-badge rank-' + rk;
@@ -291,7 +297,14 @@ function render() {
   else pb.classList.add('hidden');
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   const v = { status: vStatus, quests: vQuests, dungeon: vDungeon, food: vFood, gilde: () => typeof Cloud !== 'undefined' ? Cloud.guildView() : '', log: vLog }[tab]();
+  const kept = [...document.querySelectorAll('#view [data-keep]')].map(el => ({ id: el.id, value: el.value, focus: document.activeElement === el, s: el.selectionStart, e: el.selectionEnd }));
+  const scrollY = window.scrollY;
   $('#view').innerHTML = v;
+  for (const k of kept) {
+    const el = document.getElementById(k.id); if (!el) continue;
+    el.value = k.value;
+    if (k.focus) { el.focus({ preventScroll: true }); try { el.setSelectionRange(k.s, k.e); } catch { /* egal */ } window.scrollTo(0, scrollY); }
+  }
   if (typeof Raid !== 'undefined') Raid.afterRender();
   if (typeof Guild !== 'undefined') Guild.afterRender();
 }
