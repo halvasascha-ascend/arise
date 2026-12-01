@@ -66,6 +66,8 @@ function migrateQuests(s) {
 }
 function migrate(s) {
   migrateQuests(s);
+  // Klimmzüge in 1er-Schritten (−1 / +1 / +5)
+  for (const q of (s.settings && s.settings.quests) || []) if (q.key === 'pullups' && q.step === 5) q.step = 1;
   // Alte Playlist (vorher von Hand eingetragen) → neue Standard-Playlist verwenden
   if (s.settings && /1FNKHGOEZLsmC90rJc1p2v/.test(s.settings.musicUrl || '')) s.settings.musicUrl = '';
   if (s.xpCurve !== 2 && s.player) {

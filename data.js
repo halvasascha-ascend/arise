@@ -53,7 +53,7 @@ const QUEST_CATALOG = [
   {key:'situps',   cat:'sport', name:'Sit-ups',              target:50,   unit:'Wdh.',     step:10},
   {key:'squats',   cat:'sport', name:'Kniebeugen',           target:50,   unit:'Wdh.',     step:10},
   {key:'steps',    cat:'sport', name:'Schritte',             target:8000, unit:'Schritte', step:1000},
-  {key:'pullups',  cat:'sport', name:'Klimmzüge',            target:20,   unit:'Wdh.',     step:5},
+  {key:'pullups',  cat:'sport', name:'Klimmzüge',            target:20,   unit:'Wdh.',     step:1},
   {key:'plank',    cat:'sport', name:'Plank',                target:3,    unit:'Min.',     step:1},
   {key:'run',      cat:'sport', name:'Laufen',               target:3,    unit:'km',       step:0.5},
   {key:'dungeon',  cat:'sport', name:'Training absolvieren', target:1,    unit:'Dungeon',  auto:'dungeon'},
