@@ -360,5 +360,5 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .admin-box::before,.admin-box::after{border-color:var(--gold)}
 .qp-x{flex:none;border:1px solid rgba(255,204,77,.35);background:none;color:var(--muted);font-size:12px;padding:4px 7px;border-radius:4px;margin-left:6px;cursor:pointer;font-family:inherit;white-space:nowrap}
 .qp-x.on{color:var(--gold);border-color:var(--gold);background:rgba(255,204,77,.12)}
-.mact{display:flex;gap:6px;margin-top:6px}
-.mact .btn{padding:3px 9px;font-size:13px}
+.mact{display:flex;gap:5px;margin-top:5px}
+.mact .btn{padding:1px 8px;font-size:11px;letter-spacing:.04em;line-height:1.5}
