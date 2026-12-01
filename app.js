@@ -46,8 +46,9 @@ function load() {
 // Ältere Datenstände anheben: manuelle Wasser-Quest → Wasser-Tracker
 // Quest-Regeln: mindestens 4, Wasser ist Pflicht, mindestens 1 sportliche Aktivität
 function questRules(list) {
-  const water = list.some(q => q.key === 'water'), sport = list.some(q => q.cat === 'sport');
-  return { ok: list.length >= 4 && water && sport, n: list.length, water, sport };
+  const core = list.filter(q => !q.extra);
+  const water = core.some(q => q.key === 'water'), sport = core.some(q => q.cat === 'sport');
+  return { ok: core.length >= 4 && water && sport, n: core.length, extra: list.length - core.length, water, sport };
 }
 function questFromCatalog(c, id) { return { id: id || c.key, key: c.key, cat: c.cat, name: c.name, target: c.target || 0, unit: c.unit, step: c.step || 1, ...(c.auto ? { auto: c.auto } : {}) }; }
 function migrateQuests(s) {
@@ -161,7 +162,9 @@ function questXP(q) {
   return Math.max(5, Math.min(40, Math.round(15 * q.target / c.target)));
 }
 function questSplit() {
-  const ql = questList(), core = [];
+  const ql = questList();
+  if (S.settings.extraMode) return { core: ql.filter(q => !q.extra), extra: ql.filter(q => q.extra) };
+  const core = [];
   const add = q => { if (q && !core.includes(q) && core.length < MIN_QUESTS_XP) core.push(q); };
   add(ql.find(q => q.auto === 'water'));
   add(ql.find(q => q.cat === 'sport' || q.auto === 'dungeon' || /liege|sit-?up|kniebeug|schritt|klimm|plank|lauf/i.test(q.name)));
@@ -1109,7 +1112,7 @@ A.settings = ({ focus } = {}) => {
     <p class="sub" style="margin:4px 0 8px">${fmt(s.kcal)} kcal · P ${s.protein} g · K ${s.carbs} g · F ${s.fat} g · Wasser ${fmt(s.waterGoal, 2)} L</p>
     <button class="btn sm" data-a="goals">🎯 Ernährungsziele anpassen</button>
     <h3 id="qsHead" class="mt" style="font-size:13px;color:var(--cyan)">TÄGLICHE QUESTS</h3>
-    <p class="sub">Mindestens 4 Quests · Wasser ist Pflicht · mindestens 1 sportliche Aktivität. Ab der 5. Quest: freiwillige Zusatz-Quests mit Extra-XP.</p>
+    <p class="sub">Mindestens 4 Quests · Wasser ist Pflicht · mindestens 1 sportliche Aktivität. Im Quest-Fenster legst du mit ★ fest, welche Quests freiwillige Zusatz-Quests mit Extra-XP sind.</p>
     <div class="chips">${s.quests.map(q => `<span class="chip">${esc(q.name)}</span>`).join('')}</div>
     <button class="btn sm mt" data-a="questPick">✎ Tägliche Quests wählen</button>
     <div style="display:none">
@@ -1142,7 +1145,10 @@ let qpick = null;
 A.questPick = ({ first, news } = {}) => {
   const cur = S.settings.quests;
   qpick = { first: !!first, news: !!news, sel: {}, customs: cur.filter(q => q.key === 'custom').map(q => ({ ...q })) };
-  for (const c of QUEST_CATALOG) { const ex = cur.find(q => q.key === c.key); qpick.sel[c.key] = { on: !!ex || !!c.required, target: ex ? ex.target : (c.target || 0) }; }
+  const autoExtra = S.settings.extraMode ? null : questSplit().extra.map(q => q.id);
+  const isX = q => !!q && (autoExtra ? autoExtra.includes(q.id) : !!q.extra);
+  for (const c of QUEST_CATALOG) { const ex = cur.find(q => q.key === c.key); qpick.sel[c.key] = { on: !!ex || !!c.required, target: ex ? ex.target : (c.target || 0), extra: !c.required && isX(ex) }; }
+  qpick.customs.forEach(cq => { cq.extra = isX(cur.find(q => q.id === cq.id)); });
   drawQuestPick();
 };
 function pickedQuests() {
@@ -1153,9 +1159,10 @@ function pickedQuests() {
     const q = questFromCatalog(c, ex ? ex.id : c.key);
     if (!c.auto || c.auto === 'dungeon') q.target = Math.max(c.auto ? 1 : 0.01, num(s.target) || c.target || 1);
     if (ex && ex.step && !c.auto) q.step = ex.step;
+    if (s.extra && !c.required) q.extra = true;
     out.push(q);
   }
-  for (const cq of qpick.customs) if (cq.name.trim()) out.push({ id: cq.id || uid(), key: 'custom', cat: 'custom', name: cq.name.trim().slice(0, 30), target: Math.max(0.01, num(cq.target) || 1), unit: (cq.unit || '×').slice(0, 12), step: num(cq.step) || 1 });
+  for (const cq of qpick.customs) if (cq.name.trim()) out.push({ id: cq.id || uid(), key: 'custom', cat: 'custom', name: cq.name.trim().slice(0, 30), target: Math.max(0.01, num(cq.target) || 1), unit: (cq.unit || '×').slice(0, 12), step: num(cq.step) || 1, ...(cq.extra ? { extra: true } : {}) });
   return out;
 }
 function drawQuestPick() {
@@ -1163,39 +1170,41 @@ function drawQuestPick() {
   const ok = (b, t) => `<span style="color:${b ? 'var(--green)' : 'var(--red)'}">${b ? '✓' : '✗'} ${t}</span>`;
   const row = c => {
     const s = qpick.sel[c.key], locked = !!c.required;
-    const tgt = c.auto === 'water' ? `<span class="sub" style="font-size:12px">Ziel ${fmt(S.settings.waterGoal, 2)} L (Versorgung → Ziele)</span>`
-      : c.auto === 'protein' ? `<span class="sub" style="font-size:12px">Ziel ${S.settings.protein} g (Versorgung → Ziele)</span>`
+    const tgt = c.auto === 'water' ? `<span class="sub" style="font-size:12px;white-space:nowrap">${fmt(S.settings.waterGoal, 2)} L</span>`
+      : c.auto === 'protein' ? `<span class="sub" style="font-size:12px;white-space:nowrap">${S.settings.protein} g</span>`
       : c.auto === 'dungeon' ? '<span class="sub" style="font-size:12px">automatisch</span>'
       : `<input class="input qp-t" inputmode="decimal" data-qpt="${c.key}" value="${s.target}" ${s.on ? '' : 'disabled'}><span class="sub" style="font-size:13px;min-width:54px">${esc(c.unit)}</span>`;
     return `<div class="qp-row ${s.on ? 'on' : ''} ${locked ? 'locked' : ''}"><span class="qp-check" data-a="qpToggle" data-k="${c.key}">${s.on ? '☑' : '☐'}</span>
-      <span class="grow qp-name" data-a="qpToggle" data-k="${c.key}">${esc(c.name)}${locked ? ' <span class="sub" style="font-size:12px">(Pflicht)</span>' : ''}</span>${tgt}</div>`;
+      <span class="grow qp-name" data-a="qpToggle" data-k="${c.key}">${esc(c.name)}${locked ? ' <span class="sub" style="font-size:12px">(Pflicht)</span>' : ''}</span>${tgt}${s.on && !locked ? `<button class="qp-x ${s.extra ? 'on' : ''}" data-a="qpExtra" data-k="${c.key}" title="Als Zusatz-Quest">★ Zusatz</button>` : ''}</div>`;
   };
   const customs = qpick.customs.map((cq, i) => `<div class="qp-row on"><input class="input" data-qpc="${i}" data-f="name" value="${esc(cq.name)}" placeholder="Name" style="flex:2;min-width:0">
       <input class="input qp-t" inputmode="decimal" data-qpc="${i}" data-f="target" value="${cq.target}"><input class="input" data-qpc="${i}" data-f="unit" value="${esc(cq.unit)}" style="width:64px">
-      <button class="x" data-a="qpDelCustom" data-i="${i}">✕</button></div>`).join('');
+      <button class="qp-x ${cq.extra ? 'on' : ''}" data-a="qpExtraC" data-i="${i}">★</button><button class="x" data-a="qpDelCustom" data-i="${i}">✕</button></div>`).join('');
   const html = `<div class="win-title">TÄGLICHE QUESTS</div>
     ${qpick.news ? '<p class="center" style="color:var(--gold);font-weight:700;margin:0 0 6px">[ SYSTEM ] Neue Regel für die tägliche Quest</p>' : ''}
-    <p class="center sub" style="margin-top:0">Wähle <b>mindestens 4</b> Quests. <b>Trinken</b> ist Pflicht, dazu <b>mindestens eine sportliche Aktivität</b>. Jede weitere Quest wird eine freiwillige <b style="color:var(--gold)">Zusatz-Quest mit Extra-XP</b>.</p>
+    <p class="center sub" style="margin-top:0">Wähle <b>mindestens 4 Haupt-Quests</b>. <b>Trinken</b> ist Pflicht, dazu <b>mindestens eine sportliche Aktivität</b>. Mit <b style="color:var(--gold)">★ Zusatz</b> machst du eine Quest freiwillig – sie bringt <b style="color:var(--gold)">Extra-XP</b>, zählt aber nicht für die Strafzone.</p>
     ${QCATS.map(([cat, label]) => {
       const items = QUEST_CATALOG.filter(c => c.cat === cat);
       if (cat === 'custom') return `<h3 class="qp-h">${label}</h3>${customs}<button class="btn sm ghost" data-a="qpAddCustom">+ Eigene Quest</button>`;
       return `<h3 class="qp-h">${label}</h3>${items.map(row).join('')}`;
     }).join('')}
-    <div class="qp-status">${ok(r.n >= 4, r.n + ' gewählt (min. 4)')} · ${ok(r.water, 'Trinken')} · ${ok(r.sport, 'Sport')}</div>
+    <div class="qp-status">${ok(r.n >= 4, r.n + ' Haupt-Quests (min. 4)')} · ${ok(r.water, 'Trinken')} · ${ok(r.sport, 'Sport')}${r.extra ? ` · <span style="color:var(--gold)">★ ${r.extra} Zusatz</span>` : ''}</div>
     <div class="row mt">${qpick.first ? '' : '<button class="btn ghost grow" data-a="close">Abbrechen</button>'}<button class="btn primary grow" data-a="qpSave" ${r.ok ? '' : 'disabled'}>Quests übernehmen</button></div>`;
   const win = document.querySelector('#modal .modal-win'), y = win ? win.scrollTop : 0;
   if (!document.querySelector('#modal').classList.contains('hidden') && document.querySelector('.qp-status')) { document.querySelector('#modalBody').innerHTML = html; win.scrollTop = y; }
   else openModal(html);
 }
 A.qpToggle = ({ k }) => { const c = QUEST_CATALOG.find(x => x.key === k); if (c.required) return toast('Trinken ist Pflicht 💧'); qpick.sel[k].on = !qpick.sel[k].on; drawQuestPick(); };
+A.qpExtra = ({ k }) => { const s = qpick.sel[k]; if (!s || !s.on) return; s.extra = !s.extra; drawQuestPick(); };
+A.qpExtraC = ({ i }) => { const c = qpick.customs[+i]; if (c) { c.extra = !c.extra; drawQuestPick(); } };
 A.qpAddCustom = () => { qpick.customs.push({ id: uid(), name: '', target: 1, unit: '×', step: 1 }); drawQuestPick(); };
 A.qpDelCustom = ({ i }) => { qpick.customs.splice(+i, 1); drawQuestPick(); };
 A.qpSave = () => {
   const list = pickedQuests(), r = questRules(list);
-  if (!r.ok) return toast('Mindestens 4 Quests, Trinken und eine Sport-Quest.', 'red');
-  S.settings.quests = list; S.questRulesSeen = 1;
+  if (!r.ok) return toast('Mindestens 4 Haupt-Quests, darunter Trinken und eine Sport-Quest.', 'red');
+  S.settings.quests = list; S.settings.extraMode = true; S.questRulesSeen = 1;
   log(`Tägliche Quests gewählt: ${list.map(q => q.name).join(', ')}`, 'green');
-  save(); modalOnClose = null; closeModal(); evaluateQuests(); save(); render(); toast(`${list.length} tägliche Quests aktiv`);
+  save(); modalOnClose = null; closeModal(); evaluateQuests(); save(); render(); toast(`${r.n} Haupt-Quests${r.extra ? ` + ${r.extra} Zusatz` : ''} aktiv`);
 };
 
 /* ---------------- Backup: Export / Teilen / Import ---------------- */
