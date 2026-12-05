@@ -423,3 +423,5 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .tower-w.guard .no{color:var(--cyan)}
 .tower-w.boss{background:rgba(255,204,77,.06)}.tower-w.boss .no{color:var(--gold)}
 .tower-w.golden{box-shadow:inset 3px 0 0 var(--gold)}
+.tower.sealed{border-color:var(--red);box-shadow:0 0 24px rgba(255,59,92,.25)}
+.tower-seal{text-align:center;font-weight:900;letter-spacing:4px;font-size:22px;color:var(--red);padding:12px;border:2px dashed var(--red);border-radius:10px;background:rgba(255,59,92,.08)}

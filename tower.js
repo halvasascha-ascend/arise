@@ -106,10 +106,29 @@ const Tower = (() => {
     return Math.round(xp);
   }
 
+  /* ---------------- Strafzone versiegelt den Turm ---------------- */
+  const sealed = () => !!S.penalty;
+  const sealTxt = 'Solange du in der Strafzone bist, bleibt der Turm verschlossen. Erfülle zuerst deine Strafe.';
+  function sealedCard() {
+    return `<section class="sys-window tower sealed">
+      <div class="win-title tower-t">🗼 ZENIT</div>
+      <p class="center sub" style="margin:-6px 0 10px;letter-spacing:2px">DER TURM DER 100 WELTEN</p>
+      <div class="tower-seal">⛓ VERSIEGELT ⛓</div>
+      <p class="center" style="margin:8px 0 0">${sealTxt}</p>
+      <button class="btn red block mt" data-a="goPenalty">⚠ Zur Strafzone</button>
+    </section>`;
+  }
+  function sealedModal() {
+    openModal(`<div class="win-title red">⛓ TURM VERSIEGELT</div>
+      <p class="center">${sealTxt}</p>
+      <div class="row mt"><button class="btn ghost grow" data-a="close">Schließen</button><button class="btn red grow" data-a="goPenalty">Zur Strafzone</button></div>`);
+  }
+
   /* ---------------- Karte im Dungeon-Reiter ---------------- */
   function card() {
     const t = T(), run = t.run;
     if (run) return runCard(run);
+    if (sealed()) return sealedCard();
     const next = world(unlocked()), g = golden();
     const realm = REALMS[Math.floor((Math.max(1, t.max) - 1) / 10)];
     return `<section class="sys-window tower">
@@ -124,19 +143,21 @@ const Tower = (() => {
   }
   function runCard(run) {
     const w = world(run.n), el = Date.now() - run.start, lim = limitMs(w, run), over = el > lim;
-    const all = run.done.every(Boolean);
+    const all = run.done.every(Boolean) && !sealed();
     return `<section class="sys-window tower run">
       <div class="win-title tower-t">🗼 WELT ${w.n}</div>
       <p class="center sub" style="margin:-6px 0 8px">${w.realm.ico} ${w.realm.name} · ${label(w)}${golden() === w.n ? ' · <b class="gold">★ golden</b>' : ''}</p>
       <div class="tower-timer ${over ? 'over' : ''}"><span id="towT">${over ? '+' + mmss(el - lim) : mmss(lim - el)}</span><small id="towL">${over ? 'über dem Limit – halbe XP' : 'Zeit übrig'}</small></div>
       ${w.parts.map((p, i) => `<div class="tower-part ${run.done[i] ? 'on' : ''}" data-a="towPart" data-i="${i}"><span class="box">${run.done[i] ? '✔' : ''}</span><span>${esc(p)}</span></div>`).join('')}
       <div class="row mt"><button class="btn ghost grow" data-a="towAbort">Abbrechen</button><button class="btn ${all ? 'gold' : 'primary'} grow" data-a="towFinish" ${all ? '' : 'disabled'}>✔ Welt abschließen</button></div>
-      <p class="sub center" style="font-size:12px;margin:8px 0 0">Hake jeden Teil ab, sobald er komplett erledigt ist.</p>
+      ${sealed() ? '<p class="center" style="font-size:13px;color:var(--red);margin:8px 0 0">⛓ Strafzone! Der Turm ist versiegelt – abschließen erst, wenn du die Strafe erfüllt hast.</p>'
+        : '<p class="sub center" style="font-size:12px;margin:8px 0 0">Hake jeden Teil ab, sobald er komplett erledigt ist.</p>'}
     </section>`;
   }
 
   /* ---------------- Turm-Übersicht (Welten nach Reich) ---------------- */
   A.towOpen = () => {
+    if (sealed()) return sealedModal();
     const t = T(), u = unlocked(), g = golden();
     const realmIdx = Math.floor((Math.min(u, OPEN) - 1) / 10);
     let html = `<div class="win-title tower-t">🗼 ZENIT · TURM DER 100 WELTEN</div>
@@ -161,6 +182,7 @@ const Tower = (() => {
   /* ---------------- Einzelne Welt ---------------- */
   A.towWorld = ({ n }) => {
     n = +n; if (!(n >= 1 && n <= unlocked())) return;
+    if (sealed()) return sealedModal();
     const w = world(n), t = T(), rt = runsToday(n), cd = cooldownLeft(n), xp = preview(n);
     const best = t.best[n];
     openModal(`<div class="win-title tower-t">🗼 WELT ${n}</div>
@@ -182,7 +204,7 @@ const Tower = (() => {
         : `<button class="btn primary grow" data-a="towStart" data-n="${n}">⚔ Betreten</button>`}</div>`);
   };
   A.towStart = ({ n }) => {
-    n = +n; const t = T(); if (t.run || n > unlocked() || cooldownLeft(n)) return;
+    n = +n; const t = T(); if (sealed()) return sealedModal(); if (t.run || n > unlocked() || cooldownLeft(n)) return;
     const w = world(n);
     t.run = { n, start: Date.now(), done: w.parts.map(() => false) };
     closeModal(); tab = 'dungeon'; save(); render(); window.scrollTo(0, 0);
@@ -191,7 +213,7 @@ const Tower = (() => {
   A.towPart = ({ i }) => { const r = T().run; if (!r) return; r.done[+i] = !r.done[+i]; save(); render(); };
   A.towAbort = () => confirmBox('Welt abbrechen?', 'Der Lauf zählt nicht. Du kannst die Welt jederzeit neu betreten.', () => { delete T().run; save(); render(); }, 'red');
   A.towFinish = () => {
-    const t = T(), r = t.run; if (!r || !r.done.every(Boolean)) return;
+    const t = T(), r = t.run; if (sealed()) return sealedModal(); if (!r || !r.done.every(Boolean)) return;
     const w = world(r.n), ms = Date.now() - r.start, over = ms > limitMs(w, r);
     const rt = runsToday(r.n), first = r.n > t.max, gold = golden() === r.n;
     let xp = w.xp * FARM[Math.min(2, rt)] * (gold ? 2 : 1) * (over ? 0.5 : 1);
