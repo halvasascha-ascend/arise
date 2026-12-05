@@ -100,6 +100,8 @@ const ACHIEVEMENTS = [
   {id:'dungeons10',title:'Dungeon-Gänger',desc:'10 Dungeons abgeschlossen',test:s=>s.workouts.length>=10},
   {id:'dungeons50',title:'Raid-Veteran',desc:'50 Dungeons abgeschlossen',test:s=>s.workouts.length>=50},
   {id:'boss1',title:'Bossbrecher',desc:'Ersten Rekord (Boss) besiegt',test:s=>s.stats.bosses>=1},
+  {id:'duel1',title:'Duellant',desc:'Erstes Duell gewonnen',test:s=>(s.stats.duelWins||0)>=1},
+  {id:'duel5',title:'Gladiator',desc:'5 Duelle gewonnen',test:s=>(s.stats.duelWins||0)>=5},
   {id:'support10',title:'Kamerad',desc:'10× einen Mitstreiter unterstützt',test:s=>(s.stats.supports||0)>=10},
   {id:'support30',title:'Schildträger der Gilde',desc:'30× einen Mitstreiter unterstützt',test:s=>(s.stats.supports||0)>=30},
   {id:'boss25',title:'Boss-Jäger',desc:'25 Rekorde gebrochen',test:s=>s.stats.bosses>=25},

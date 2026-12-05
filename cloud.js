@@ -262,7 +262,7 @@ const Cloud = (() => {
   };
   A.guildMode = ({ v }) => { guildMode = v; render(); };
   function afterGuildChange() { if (!$('#modal').classList.contains('hidden')) profileModal(); else render(); }
-  A.goGuild = () => { tab = 'gilde'; refreshGuild(); render(); window.scrollTo(0, 0); };
+  A.goGuild = () => { tab = 'gilde'; refreshGuild(); if (typeof Duels !== 'undefined') Duels.refresh(); render(); window.scrollTo(0, 0); };
   A.guildRefresh = () => { refreshGuild(true); push(); };
 
   /* ---------------- Schritte aus Apple Health ---------------- */
@@ -426,7 +426,7 @@ const Cloud = (() => {
         <div class="seg" style="width:170px"><button class="${guildMode === 'total' ? 'on' : ''}" data-a="guildMode" data-v="total">Gesamt</button><button class="${guildMode === 'week' ? 'on' : ''}" data-a="guildMode" data-v="week">Woche</button></div>
       </div>
       ${podium}
-    </section>` + raidHtml + (typeof Guild !== 'undefined' ? Guild.chatHtml() : '') + `
+    </section>` + raidHtml + (typeof Guild !== 'undefined' ? Guild.chatHtml() : '') + (typeof Duels !== 'undefined' ? Duels.html() : '') + `
     <section class="sys-window">
       <div class="win-title">MITGLIEDER</div>
       ${list.map((g, i) => `<div class="member ${g.id === user.id ? 'me' : ''}" data-a="member" data-id="${esc(g.id)}">
@@ -436,7 +436,7 @@ const Cloud = (() => {
           <div class="gname">${esc(g.name)}${g.id === user.id ? ' <span class="sub" style="font-size:12px">(du)</span>' : ''}${g.id === guildLeader ? ' <span class="lead">👑 Führer</span>' : ''}${g.penalty ? ' <span class="pen">⚠ Strafzone</span>' : ''}</div>
           ${g.motto ? `<div class="sub mmotto">„${esc(g.motto)}“</div>` : (g.title ? `<div class="sub mmotto">${esc(g.title)}</div>` : '')}
           <div class="mchips"><span class="rank-badge rank-${esc(g.rank)}" style="width:20px;height:20px;font-size:11px">${esc(g.rank)}</span><span>LV ${g.level}</span>${g.streak ? `<span>🔥 ${g.streak}</span>` : ''}<span class="sub">aktiv ${ago(new Date(g.updated_at).getTime())}</span></div>
-          ${g.id !== user.id ? `<div class="mact"><button class="btn sm gold" data-a="guildPush" data-id="${esc(g.id)}">Push</button><button class="btn sm" data-a="guildSupport" data-id="${esc(g.id)}">Support</button></div>` : ''}
+          ${g.id !== user.id ? `<div class="mact"><button class="btn sm gold" data-a="guildPush" data-id="${esc(g.id)}">Push</button><button class="btn sm" data-a="guildSupport" data-id="${esc(g.id)}">Support</button><button class="btn sm red" data-a="duelNew" data-id="${esc(g.id)}">Duell</button></div>` : ''}
         </div>
         <div class="gxp">${fmt(valOf(g))}<small>XP</small></div>
       </div>`).join('') || '<p class="empty">Lade Gilde…</p>'}

@@ -247,6 +247,7 @@ function evaluateQuests() {
   }
   checkAchievements();
   if (typeof Raid !== 'undefined') Raid.sync();
+  if (typeof Duels !== 'undefined') Duels.sync();
 }
 function weekStart(k) { const d = parseDk(k); const wd = (d.getDay() + 6) % 7; d.setDate(d.getDate() - wd); return dk(d); }
 function restUsedThisWeek() {
@@ -354,6 +355,7 @@ document.querySelector('.tabbar').addEventListener('click', e => {
   const b = e.target.closest('button[data-tab]'); if (!b) return;
   tab = b.dataset.tab; if (tab === 'food') foodDate = today();
   if (tab === 'gilde' && typeof Cloud !== 'undefined') Cloud.refreshGuild();
+  if (tab === 'gilde' && typeof Duels !== 'undefined') Duels.refresh();
   render(); window.scrollTo(0, 0);
 });
 

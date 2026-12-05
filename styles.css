@@ -372,3 +372,11 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .pen-opt b{font-size:18px;color:#fff}
 .pen-cat{font-family:'Orbitron';font-size:11px;letter-spacing:.12em;color:#ff8fa3}
 .pen-timer{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;padding:8px 10px;border:1px dashed rgba(255,59,92,.5);border-radius:4px;font-family:'Orbitron';font-size:14px;color:#ff8fa3}
+.duel{padding:10px 4px;border-bottom:1px solid rgba(74,168,255,.15)}
+.duel:last-of-type{border-bottom:0}
+.duel.pend{border-left:3px solid var(--gold);padding-left:10px}
+.duel.old{opacity:.7}
+.duel-r{display:flex;justify-content:space-between;font-size:14px;margin-top:6px}
+.duel-r b{font-family:'Orbitron'}
+.duel-a>i{background:linear-gradient(90deg,#2f7dff,#7fe3ff)}
+.duel-b>i{background:linear-gradient(90deg,#a3162f,#ff3b5c)}
