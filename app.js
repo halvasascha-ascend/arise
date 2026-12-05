@@ -622,7 +622,7 @@ const dungeonRank = xp => xp >= 300 ? 'S' : xp >= 220 ? 'A' : xp >= 150 ? 'B' : 
 function vDungeon() {
   const dr = S.draft;
   const prs = Object.values(S.prs).filter(p => p.bossDate).sort((a, b) => b.bossDate - a.bossDate).slice(0, 8);
-  return musicBtn() + `
+  return musicBtn() + (typeof Tower !== 'undefined' ? Tower.card() : '') + `
   ${dr ? `<section class="sys-window">
     <div class="win-title">LAUFENDER DUNGEON</div>
     <p class="center">${TYPES[dr.type].ico} ${esc(dr.name)} · seit ${Math.round((Date.now() - dr.start) / 60000)} Min.</p>
