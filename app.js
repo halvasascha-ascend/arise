@@ -157,11 +157,53 @@ function questList() {
 // Die ersten 4 gewählten Quests sind die tägliche Pflicht-Quest (Wasser + mind. 1 Sport immer dabei),
 // alle weiteren sind freiwillige Zusatz-Quests mit Extra-XP.
 // XP je Quest nach Schwierigkeit: 15 XP beim Standardziel, linear mit dem eigenen Ziel (5–40 XP)
-function questXP(q) {
-  if (q.auto) return 15;
+/* ---- Quest-XP nach Aufwand ----
+   Haupt-Quests (die 4 Pflicht-Quests): 40 XP beim Standardziel, je nach Schwierigkeit 25–60 XP.
+   Zusatz- und eigene Quests: nach Aufwand (Menge, Dauer, Strecke) 5–20 XP.
+   Persönliche Quests (Lesen, Duolingo, Meditation, Schlaf …): höchstens 12 XP.
+   Eine Zusatz- oder eigene Quest bringt nie mehr als die schwächste Haupt-Quest. */
+const clampXP = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
+const PERSONAL_RE = /duolingo|sprache|vokabel|lern|lesen|buch|meditat|journal|tagebuch|schlaf|beten|bibel|instrument|gitarre|klavier|üben/i;
+function questPersonal(q) {
   const c = QUEST_CATALOG.find(x => x.key === q.key);
-  if (!c || !c.target || !q.target) return 15;
-  return Math.max(5, Math.min(40, Math.round(15 * q.target / c.target)));
+  if (c && c.key !== 'custom') return c.cat === 'mind' || c.key === 'nosugar';
+  return PERSONAL_RE.test(q.name || '');
+}
+// Aufwand einer Quest in "Zusatz-XP" (5–20), unabhängig davon, ob sie Haupt- oder Zusatz-Quest ist
+function questEffort(q) {
+  const c = QUEST_CATALOG.find(x => x.key === q.key);
+  if (q.auto === 'dungeon') return 20;
+  if (q.auto) return 15;
+  if (c && c.key !== 'custom' && c.target) return 20 * q.target / c.target;
+  const t = +q.target || 0, u = String(q.unit || '').toLowerCase();
+  if (/wdh|rep|×|x$/.test(u) && /wdh|rep/.test(u)) return t * 0.4;          // 50 Wdh. = 20
+  if (/min/.test(u)) return t * 0.8;                                        // 15 Min. = 12, 25 Min. = 20
+  if (/std|stunde|h$/.test(u)) return t * 4;                                // 1 Std. = 4 … 5 Std. = 20
+  if (/km/.test(u)) return t * 5;                                           // 4 km = 20
+  if (/schritt/.test(u)) return t / 500;                                    // 10.000 = 20
+  return 8;                                                                 // abhaken (×)
+}
+function questXP(q, isExtra, weakestMain) {
+  const c = QUEST_CATALOG.find(x => x.key === q.key);
+  const personal = questPersonal(q), custom = !c || c.key === 'custom';
+  if (!isExtra) {
+    if (q.auto) return 40;
+    if (personal) return 12;
+    if (custom) return clampXP(questEffort(q) * 1.2, 10, 24);              // eigene Quests liegen immer unter den Standard-Quests
+    return clampXP(40 * q.target / c.target, 25, 60);
+  }
+  let xp = clampXP(questEffort(q), 5, personal ? 12 : 20);
+  if (weakestMain) xp = Math.min(xp, Math.max(5, weakestMain - 1));
+  return xp;
+}
+function questXPMap() {
+  const { core, extra } = questSplit();
+  const coreXP = core.map(q => questXP(q, false));
+  const weakest = coreXP.length ? Math.min(...coreXP) : 25;
+  const m = {};
+  core.forEach((q, i) => { m[q.id] = coreXP[i]; });
+  extra.forEach(q => { m[q.id] = questXP(q, true, weakest); });
+  return m;
 }
 function questSplit() {
   const ql = questList();
@@ -186,14 +228,14 @@ function evaluateQuests() {
   if (t.p >= S.settings.protein && !d.flags.protein) { d.flags.protein = 1; S.stats.proteinDays++; addStats('nutrition', 1); }
   if (d.flags.rest) { checkAchievements(); return; }
   let all = true;
-  const { core, extra } = questSplit();
+  const { core, extra } = questSplit(), xpMap = questXPMap();
   for (const q of [...core, ...extra]) {
     const isExtra = extra.includes(q);
     const done = questProg(q, k) >= q.target;
     if (done && !d.flags['q_' + q.id]) {
       d.flags['q_' + q.id] = 1;
       // Pflicht-Quests: Standard-XP · Zusatz-Quests: Extra-XP
-      gainXP(questXP(q) + (isExtra ? EXTRA_QUEST_XP : 0), isExtra ? `Zusatz-Quest „${q.name}“` : `Quest „${q.name}“`); addStats('quest', isExtra ? .8 : .5);
+      gainXP(xpMap[q.id] || 15, isExtra ? `Zusatz-Quest „${q.name}“` : `Quest „${q.name}“`); addStats('quest', isExtra ? .8 : .5);
     }
     if (!done && !isExtra) all = false;                      // Zusatz-Quests sind freiwillig
   }
@@ -449,7 +491,7 @@ function questRow(q, isExtra) {
   {
       const p = questProg(q), done = p >= q.target;
       return `<div class="quest ${done ? 'done' : ''}">
-        <span class="qname">${done ? '✔ ' : ''}${esc(q.name)} <span class="qxp">+${questXP(q) + (isExtra ? EXTRA_QUEST_XP : 0)} XP</span></span>
+        <span class="qname">${done ? '✔ ' : ''}${esc(q.name)} <span class="qxp">+${(questXPMap()[q.id] || 15)} XP</span></span>
         <span class="qprog">${fmt(p, 2)} / ${fmt(q.target, 2)} ${esc(q.unit)}</span>
         ${bar(p, q.target, done ? 'green' : '')}
         ${q.auto === 'water' ? `<div class="qbtns">
@@ -1197,7 +1239,7 @@ function drawQuestPick() {
       <button class="qp-x ${cq.extra ? 'on' : ''}" data-a="qpExtraC" data-i="${i}">★</button><button class="x" data-a="qpDelCustom" data-i="${i}">✕</button></div>`).join('');
   const html = `<div class="win-title">TÄGLICHE QUESTS</div>
     ${qpick.news ? '<p class="center" style="color:var(--gold);font-weight:700;margin:0 0 6px">[ SYSTEM ] Neue Regel für die tägliche Quest</p>' : ''}
-    <p class="center sub" style="margin-top:0">Wähle <b>mindestens 4 Haupt-Quests</b>. <b>Trinken</b> ist Pflicht, dazu <b>mindestens eine sportliche Aktivität</b>. Mit <b style="color:var(--gold)">★ Zusatz</b> machst du eine Quest freiwillig – sie bringt <b style="color:var(--gold)">Extra-XP</b>, zählt aber nicht für die Strafzone.</p>
+    <p class="center sub" style="margin-top:0">Wähle <b>mindestens 4 Haupt-Quests</b>. <b>Trinken</b> ist Pflicht, dazu <b>mindestens eine sportliche Aktivität</b>. Mit <b style="color:var(--gold)">★ Zusatz</b> machst du eine Quest freiwillig – sie bringt <b style="color:var(--gold)">Extra-XP</b>, zählt aber nicht für die Strafzone.<br><span style="font-size:13px">XP: Haupt-Quests <b>25–60</b> je nach Schwierigkeit · Zusatz- und eigene Quests <b>5–20</b> nach Aufwand · persönliche (Lesen, Duolingo …) max. <b>12</b>.</span></p>
     ${QCATS.map(([cat, label]) => {
       const items = QUEST_CATALOG.filter(c => c.cat === cat);
       if (cat === 'custom') return `<h3 class="qp-h">${label}</h3>${customs}<button class="btn sm ghost" data-a="qpAddCustom">+ Eigene Quest</button>`;
