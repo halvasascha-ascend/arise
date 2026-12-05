@@ -276,9 +276,8 @@ function checkDays() {
     S.stats.streak = 0;
     loseXP(Math.min(missed, 3) * S.settings.penaltyXp, `${missed} Tag(e) Quests verpasst`);
     if (!S.penalty) {
-      const task = PENALTY_TASKS[Math.floor(Math.random() * PENALTY_TASKS.length)];
-      S.penalty = { ...task, progress: 0, since: t };
-      log(`STRAFZONE betreten: ${task.name}. XP-Gewinne halbiert, bis die Strafquest erfüllt ist.`, 'red');
+      S.penalty = { choose: true, options: drawPenalties(), name: 'Strafe wählen', progress: 0, target: 1, unit: '', since: t, v2: 1 };
+      log('STRAFZONE betreten. Wähle eine von 3 Strafen – XP-Gewinne halbiert, bis sie erfüllt ist.', 'red');
       setTimeout(showPenaltyIntro, 400);
     }
   }
@@ -335,7 +334,7 @@ function render() {
   $('#topLevel').textContent = 'LV ' + P.level;
   document.body.classList.toggle('penalty', !!S.penalty);
   const pb = $('#penaltyBanner');
-  if (S.penalty) { pb.classList.remove('hidden'); pb.innerHTML = `<b>STRAFZONE</b> · ${esc(S.penalty.name)} (${fmt(S.penalty.progress, 2)}/${S.penalty.target}) · XP −50 %`; }
+  if (S.penalty) { pb.classList.remove('hidden'); pb.innerHTML = S.penalty.choose ? '<b>STRAFZONE</b> · Wähle deine Strafe · XP −50 %' : `<b>STRAFZONE</b> · ${esc(S.penalty.name)} (${fmt(S.penalty.progress, 2)}/${S.penalty.target}) · XP −50 %`; }
   else pb.classList.add('hidden');
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   const v = { status: vStatus, quests: vQuests, dungeon: vDungeon, food: vFood, gilde: () => typeof Cloud !== 'undefined' ? Cloud.guildView() : '', log: vLog }[tab]();
@@ -452,9 +451,15 @@ function hms(ms) { const s = Math.floor(ms / 1000); return `${pad(Math.floor(s /
 
 function vQuests() {
   const d = day(), { core: qs, extra: xs } = questSplit(), pen = S.penalty;
-  const penaltyHtml = pen ? `
+  const penaltyHtml = pen && pen.choose ? `
+  <section class="sys-window">
+    <div class="win-title red">⚠ STRAFZONE · WÄHLE DEINE STRAFE</div>
+    ${penOptionsHtml(pen)}
+    <p class="warn">Solange die Strafe offen ist, erhältst du nur 50 % XP.</p>
+  </section>` : pen ? `
   <section class="sys-window">
     <div class="win-title red">⚠ STRAFQUEST</div>
+    ${pen.v2 ? `<div class="pen-timer"><span>⏱ ${pen.timerStart ? (penTimerDone(pen) ? `✔ ${PENALTY_MINUTES} Min. geschafft` : `<span id="penT">${hms(PENALTY_MINUTES * 60000 - penTimerMs(pen))}</span> übrig`) : `${PENALTY_MINUTES}-Min.-Timer`}</span>${pen.timerStart ? '' : '<button class="btn sm red" data-a="penTimer">▶ Timer starten</button>'}</div>` : ''}
     <div class="quest">
       <span class="qname">${esc(pen.name)}</span><span class="qprog">${fmt(pen.progress, 2)} / ${pen.target} ${esc(pen.unit)}</span>
       ${bar(pen.progress, pen.target, 'red')}
@@ -463,7 +468,7 @@ function vQuests() {
         <button class="btn sm ghost" data-a="penCustom">Eingabe…</button>
       </div>
     </div>
-    <p class="warn">Solange die Strafquest offen ist, erhältst du nur 50 % XP.</p>
+    <p class="warn">Solange die Strafquest offen ist, erhältst du nur 50 % XP.${pen && pen.v2 ? ` Fertig ist sie, wenn die Menge geschafft <b>und</b> der ${PENALTY_MINUTES}-Min.-Timer abgelaufen ist.` : ''}</p>
   </section>` : '';
   const rest = d.flags.rest;
   return penaltyHtml + `
@@ -529,27 +534,60 @@ A.restDay = () => {
 };
 A.penAdd = ({ v }) => penaltyProgress(num(v));
 A.penCustom = () => numberPrompt(`Strafquest-Fortschritt (${S.penalty.unit})`, v => penaltyProgress(v));
-function penaltyProgress(v) {
-  const p = S.penalty; if (!p) return;
-  p.progress = Math.max(0, Math.round((p.progress + v) * 100) / 100);
-  if (p.progress >= p.target) {
-    S.penalty = null; S.stats.penaltiesCleared++;
+// Je Kategorie eine Strafe ziehen; die zuletzt erledigte Strafe nicht direkt wieder
+function drawPenalties() {
+  return Object.keys(PENALTY_CATS).map(cat => {
+    const pool = PENALTY_POOL.filter(p => p.cat === cat && p.name !== S.lastPenalty);
+    return { ...pool[Math.floor(Math.random() * pool.length)] };
+  });
+}
+const penTimerMs = p => p && p.timerStart ? Date.now() - p.timerStart : 0;
+const penTimerDone = p => !p || !p.v2 || penTimerMs(p) >= PENALTY_MINUTES * 60000;
+function penaltyCheckDone() {
+  const p = S.penalty; if (!p || p.choose) return;
+  if (p.progress >= p.target && penTimerDone(p)) {
+    S.penalty = null; S.stats.penaltiesCleared++; S.lastPenalty = p.name;
     log(`Strafzone verlassen: „${p.name}“ erfüllt.`, 'green');
     gainXP(30, 'Strafzone überlebt', { noPenalty: true });
+    toast('✔ Strafzone überlebt!', 'gold');
   }
+}
+A.penChoose = ({ i }) => {
+  const p = S.penalty; if (!p || !p.choose) return;
+  const o = p.options[+i]; if (!o) return;
+  S.penalty = { ...o, progress: 0, since: p.since, v2: 1, timerStart: null };
+  log(`Strafe gewählt: ${o.name} (${PENALTY_CATS[o.cat]}).`, 'red');
+  modalOnClose = null; closeModal(); save(); tab = 'quests'; render();
+};
+A.penTimer = () => { const p = S.penalty; if (!p || p.timerStart) return; p.timerStart = Date.now(); save(); render(); toast(`⏱ ${PENALTY_MINUTES} Minuten laufen – leg los!`, 'red'); };
+function penOptionsHtml(p) {
+  return p.options.map((o, i) => `<div class="pen-opt" data-a="penChoose" data-i="${i}"><span class="pen-cat">${PENALTY_CATS[o.cat]}</span><b>${esc(o.name)}</b><span class="sub">ca. ${PENALTY_MINUTES} Min. Einsatz</span></div>`).join('');
+}
+function penaltyProgress(v) {
+  const p = S.penalty; if (!p) return;
+  if (p.choose) return;
+  p.progress = Math.max(0, Math.round((p.progress + v) * 100) / 100);
+  if (p.progress >= p.target && !penTimerDone(p)) toast(`Menge geschafft! Die Strafe endet, wenn der ${PENALTY_MINUTES}-Min.-Timer abgelaufen ist.`);
+  penaltyCheckDone();
   save(); render();
 }
 function showPenaltyIntro() {
   if (!S.penalty || !S.player.name) return;
+  const p = S.penalty;
+  if (p.choose) return openModal(`<div class="win-title red">⚠ STRAFZONE</div>
+    <p class="center">Die tägliche Quest wurde nicht abgeschlossen. Deine Serie wurde zurückgesetzt.</p>
+    <p class="center" style="font-weight:700">Wähle deine Strafe – jede bedeutet rund ${PENALTY_MINUTES} Minuten Einsatz:</p>
+    ${penOptionsHtml(p)}
+    <p class="center sub" style="font-size:13px">Verletzt? Nimm die Strafe, die du schaffen kannst. Bis sie erfüllt ist, gibt es nur 50 % XP.</p>`);
   openModal(`<div class="win-title red">⚠ STRAFZONE</div>
-    <p class="center">Die tägliche Quest wurde nicht abgeschlossen.</p>
-    <p class="center" style="font-size:20px;font-weight:700;color:var(--red)">${esc(S.penalty.name)}</p>
-    <p class="center sub">Bis die Strafquest erfüllt ist, werden alle XP-Gewinne halbiert. Deine Serie wurde zurückgesetzt.</p>
+    <p class="center" style="font-size:20px;font-weight:700;color:var(--red)">${esc(p.name)}</p>
+    <p class="center sub">Bis die Strafquest erfüllt ist, werden alle XP-Gewinne halbiert.</p>
     <button class="btn red block mt" data-a="goPenalty">Annehmen</button>`);
 }
 A.goPenalty = () => { closeModal(); tab = 'quests'; render(); };
 setInterval(() => {
   const el = $('#timer'); if (el) el.textContent = hms(msToMidnight());
+  const pt = $('#penT'); if (pt && S.penalty) { if (penTimerDone(S.penalty)) { penaltyCheckDone(); save(); render(); } else pt.textContent = hms(PENALTY_MINUTES * 60000 - penTimerMs(S.penalty)); }
   if (S.lastCheck !== today()) render();
 }, 1000);
 

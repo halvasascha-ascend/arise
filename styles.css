@@ -367,3 +367,8 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .rage-title{font-family:'Orbitron';font-weight:900;font-size:14px;letter-spacing:.12em;color:#ff8c3a;margin-bottom:6px}
 .rage-bar{height:12px;border-color:rgba(255,140,58,.7)}
 .rage-bar>i{background:linear-gradient(90deg,#a33a00,#ff8c3a);box-shadow:0 0 14px rgba(255,140,58,.7)}
+.pen-opt{display:flex;flex-direction:column;gap:2px;margin:8px 0;padding:12px 14px;border:1px solid rgba(255,59,92,.55);background:rgba(255,59,92,.08);border-radius:6px;cursor:pointer}
+.pen-opt:active{background:rgba(255,59,92,.2)}
+.pen-opt b{font-size:18px;color:#fff}
+.pen-cat{font-family:'Orbitron';font-size:11px;letter-spacing:.12em;color:#ff8fa3}
+.pen-timer{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;padding:8px 10px;border:1px dashed rgba(255,59,92,.5);border-radius:4px;font-family:'Orbitron';font-size:14px;color:#ff8fa3}

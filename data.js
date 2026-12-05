@@ -37,6 +37,26 @@ const STAT_GAIN = {
 
 const STAT_NAMES = {str:'STÄRKE',agi:'AGILITÄT',end:'AUSDAUER',vit:'VITALITÄT',int:'DISZIPLIN'};
 
+// Strafzone: der Spieler wählt aus 3 Strafen (je eine pro Kategorie). Jede bedeutet ca. 30 Min. Einsatz.
+const PENALTY_CATS = { upper: '💪 Oberkörper', lower: '🦵 Unterkörper', cardio: '🫀 Ausdauer & Core' };
+const PENALTY_POOL = [
+  {cat:'upper', name:'200 Liegestütze', target:200, unit:'Wdh.'},
+  {cat:'upper', name:'60 Klimmzüge (auch assistiert)', target:60, unit:'Wdh.'},
+  {cat:'upper', name:'100 Dips', target:100, unit:'Wdh.'},
+  {cat:'upper', name:'30 Min. Schattenboxen', target:30, unit:'Min.'},
+  {cat:'upper', name:'150 Pike-Liegestütze', target:150, unit:'Wdh.'},
+  {cat:'lower', name:'300 Kniebeugen', target:300, unit:'Wdh.'},
+  {cat:'lower', name:'200 Ausfallschritte', target:200, unit:'Wdh.'},
+  {cat:'lower', name:'100 Burpees', target:100, unit:'Wdh.'},
+  {cat:'lower', name:'30 Min. Treppensteigen', target:30, unit:'Min.'},
+  {cat:'lower', name:'150 Sprungkniebeugen', target:150, unit:'Wdh.'},
+  {cat:'cardio', name:'5 km Laufen oder Gehen', target:5, unit:'km'},
+  {cat:'cardio', name:'10 Min. Plank (gesamt)', target:10, unit:'Min.'},
+  {cat:'cardio', name:'30 Min. Rad / Ergometer', target:30, unit:'Min.'},
+  {cat:'cardio', name:'300 Crunches', target:300, unit:'Wdh.'},
+  {cat:'cardio', name:'30 Min. Yoga / Mobility', target:30, unit:'Min.'}
+];
+const PENALTY_MINUTES = 30;
 const PENALTY_TASKS = [
   {name:'100 Burpees',target:100,unit:'Wdh.'},
   {name:'5 km Lauf',target:5,unit:'km'},
