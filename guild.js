@@ -175,6 +175,8 @@ const Guild = (() => {
     if (error) return toast(errMsg(error), 'red');
     if (!data.ok) return toast(data.reason === 'limit' ? 'Du hast heute schon 2× unterstützt.' : 'Für diese Quest ist heute schon genug Unterstützung da.', 'red');
     closeModal(); toast(`🤝 Gesendet: +${fmt(data.amount, 2)} für ${nameOf(id)}`, 'gold');
+    S.stats.supports = (S.stats.supports || 0) + 1;
+    gainXP(10, `Support für ${nameOf(id)}`, { noPenalty: true });
     log(`🤝 ${nameOf(id)} unterstützt (+${fmt(data.amount, 2)})`, 'green'); save(); refresh(true);
   };
 
@@ -205,6 +207,7 @@ const Guild = (() => {
           <button class="btn sm green" data-a="guildAnswer" data-id="${esc(r.user_id)}" data-v="1">✔</button>
           <button class="btn sm red" data-a="guildAnswer" data-id="${esc(r.user_id)}" data-v="0">✖</button></div>`).join('')
         : '<p class="sub" style="margin:4px 0">Keine offenen Anfragen.</p>'}
+      ${(() => { const z = typeof Raid !== 'undefined' ? Raid.zeroHitters() : []; return z.length ? `<h3 class="raid-h" style="color:var(--gold)">DIESE WOCHE NOCH OHNE TREFFER</h3>${z.map(m => `<div class="row between" style="padding:4px 0"><span>${esc(m.name)}</span><button class="btn sm gold" data-a="guildPush" data-id="${esc(m.id)}">Push</button></div>`).join('')}` : ''; })()}
       <p class="sub" style="font-size:13px">Neue Mitstreiter treten mit dem Code bei und erscheinen hier, bis du sie annimmst. Mitglieder entfernen oder die Führung übergeben: Mitglied antippen.</p>
     </section>`;
   }

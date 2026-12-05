@@ -18,6 +18,9 @@ const Raid = (() => {
   const pct = r => r.max_hp ? Math.max(0, r.hp / r.max_hp * 100) : 0;
   const qName = k => k === '__all' ? 'Alle Tagesquests' : ((QUEST_CATALOG.find(c => c.key === k) || S.settings.quests.find(q => 'q:' + q.id === k) || {}).name || 'Quest');
   const qKey = q => q.key || ('q:' + q.id);
+  const raging = r => !!r && r.status === 'defeated' && (r.rage_hp || 0) > 0;
+  const ragePct = r => r.rage_max ? Math.max(0, r.rage_hp / r.rage_max * 100) : 0;
+  const fightable = r => !!r && (r.status === 'active' || raging(r));
   const motto = r => (r && r.motto && r.motto.name) ? r.motto : null;
   const mottoHtml = r => motto(r) ? `<div class="raid-motto">🔥 MOTTO DER WOCHE: <b>${esc(r.motto.name)}</b> · doppelter Schaden</div>` : '';
   function left(ms) {
@@ -52,24 +55,24 @@ const Raid = (() => {
   function sync() { clearTimeout(syncTimer); syncTimer = setTimeout(sendHits, 1200); }
   async function sendHits() {
     const r = R();
-    if (!ready() || !r || r.status !== 'active' || cur.first_day || !navigator.onLine) return;
+    if (!ready() || !fightable(r) || cur.first_day || !navigator.onLine) return;
     const k = today(), d = S.days[k]; if (!d || d.flags.rest) return;
     S.raidSent = S.raidSent && S.raidSent.day === k ? S.raidSent : { day: k, keys: [] };
     const keys = questList().filter(q => d.flags['q_' + q.id]).map(qKey);
     if (d.flags.questsDone) keys.push('__all');
     const todo = keys.filter(x => !S.raidSent.keys.includes(x));
     if (!todo.length) return;
-    let total = 0, defeated = false, mottoHit = false;
+    let total = 0, defeated = false, mottoHit = false, rageHit = false;
     for (const key of todo) {
       const { data, error } = await sb().rpc('raid_hit', { p_quest_key: key, p_penalty: !!S.penalty });
       if (error) break;
       if (data && data.reason === 'first_day') { cur.first_day = true; break; }
       S.raidSent.keys.push(key);
-      if (data && data.ok) { total += data.damage; r.hp = data.hp; if (data.defeated) defeated = true; if (data.motto) mottoHit = true; }
+      if (data && data.ok) { total += data.damage; r.hp = data.hp; if (data.defeated) defeated = true; if (data.motto) mottoHit = true; if (data.rage) { rageHit = true; r.rage_hp = data.hp; } }
     }
     save();
     if (total) {
-      toast(`⚔ ${total} Schaden an ${r.boss.name}!${mottoHit ? ' 🔥 Motto-Treffer!' : ''}${S.penalty ? ' (Strafzone: halber Schaden)' : ''}`, 'gold');
+      toast(`${rageHit ? '🔥' : '⚔'} ${total} Schaden an ${rageHit ? 'der Raserei von ' : ''}${r.boss.name}!${mottoHit ? ' 🔥 Motto-Treffer!' : ''}${S.penalty ? ' (Strafzone: halber Schaden)' : ''}`, 'gold');
       log(`Raid: ${total} Schaden an ${r.boss.name}`, 'gold');
     }
     await refresh(true);
@@ -83,9 +86,9 @@ const Raid = (() => {
     S.extraTitles = S.extraTitles || [];
     const lines = [];
     for (const w of data) {
-      if (w.xp) gainXP(w.xp, w.kind === 'win' ? `Raid-Sieg über ${w.boss}` : w.kind === 'top3' ? `Top 3 im Raid gegen ${w.boss}` : `Raid-Teilnahme gegen ${w.boss}`, { noCap: true, noPenalty: true, quiet: true });
+      if (w.xp) gainXP(w.xp, w.kind === 'win' ? `Raid-Sieg über ${w.boss}` : w.kind === 'rage' ? `Raserei von ${w.boss} gebrochen` : w.kind === 'top3' ? `Top 3 im Raid gegen ${w.boss}` : `Raid-Teilnahme gegen ${w.boss}`, { noCap: true, noPenalty: true, quiet: true });
       if (w.title && !S.extraTitles.some(t => t.title === w.title)) { S.extraTitles.push({ title: w.title, badge: w.badge || '🏆', at: Date.now() }); log(`Titel freigeschaltet: „${w.title}“`, 'gold'); }
-      lines.push(`<div class="loot-row"><span class="loot-b">${esc(w.badge || '🎁')}</span><div class="grow"><b>${w.kind === 'win' ? 'Sieg-Beute' : w.kind === 'top3' ? 'Top-3-Beute' : 'Teilnahme'}</b>${w.title ? `<div class="sub">Titel: ${esc(w.title)}</div>` : ''}</div><span class="orb" style="color:var(--gold)">+${w.xp} XP</span></div>`);
+      lines.push(`<div class="loot-row"><span class="loot-b">${esc(w.badge || '🎁')}</span><div class="grow"><b>${w.kind === 'win' ? 'Sieg-Beute' : w.kind === 'rage' ? 'Raserei-Beute' : w.kind === 'top3' ? 'Top-3-Beute' : 'Teilnahme'}</b>${w.title ? `<div class="sub">Titel: ${esc(w.title)}</div>` : ''}</div><span class="orb" style="color:var(--gold)">+${w.xp} XP</span></div>`);
     }
     save();
     sysNotify('🎁 Raid-Beute erhalten', `${data.reduce((a, w) => a + (w.xp || 0), 0)} Bonus-XP${data.some(w => w.title) ? ' und neue Titel' : ''}`);
@@ -142,15 +145,39 @@ const Raid = (() => {
       return;
     }
     if (r.status === 'defeated' && !was(r.id, 'end')) {
-      mark(r.id, 'end');
+      mark(r.id, 'end'); if (raging(r)) mark(r.id, 'rage_start');
       sysNotify('[ SYSTEM ] Boss besiegt!', `${b.name} wurde von eurer Gilde besiegt.`);
       const top = (cur.ranking || [])[0];
       queue(`<div class="win-title" style="color:var(--gold)">[ SYSTEM ] BOSS BESIEGT</div>
         <div class="center">${bossPic(b, 110)}<div class="raid-name" style="color:var(--gold)">${esc(b.name)}</div>
         <p>Eure Gilde hat gesiegt! ${top ? `Meister Schaden: <b>${esc(top.name)}</b> (${fmt(top.damage)})` : ''}</p>
-        <p class="sub">Nächsten Montag erscheint ein neuer Boss.</p></div>
-        <button class="btn gold block mt" data-a="close">Triumph</button>`);
+        ${raging(r) ? '<p style="color:#ff8c3a;font-weight:700">🔥 RASEREI! Der Boss erhebt sich in Elite-Form. Weiter angreifen – Bonus-Beute für alle, die mitmachen!</p>' : '<p class="sub">Nächsten Montag erscheint ein neuer Boss.</p>'}</div>
+        <button class="btn gold block mt" data-a="${raging(r) ? 'raidGo' : 'close'}">${raging(r) ? '🔥 Weiterkämpfen' : 'Triumph'}</button>`);
       return;
+    }
+    if (raging(r) && !was(r.id, 'rage_start')) {
+      mark(r.id, 'rage_start');
+      sysNotify('[ SYSTEM ] RASEREI!', `${b.name} erhebt sich in Elite-Form. Bonus-Beute für alle, die jetzt noch treffen!`);
+      queue(`<div class="win-title" style="color:#ff8c3a">[ SYSTEM ] RASEREI!</div>
+        <div class="center">${bossPic(b, 110)}<div class="raid-name" style="color:#ff8c3a">${esc(b.name)}</div>
+        <p>Der Boss ist besiegt – aber er erhebt sich in <b>Elite-Form</b> mit ${fmt(r.rage_max)} HP.</p>
+        <p class="sub">Jede Quest trifft weiter. Brecht die Raserei bis Sonntag 24:00 – Bonus-Beute: <b style="color:#ff8c3a">+100 XP & Titel</b>.</p></div>
+        <button class="btn gold block mt" data-a="raidGo">🔥 Weiterkämpfen</button>`);
+      return;
+    }
+    if (r.status === 'defeated' && r.rage_defeated_at && !was(r.id, 'rage_end')) {
+      mark(r.id, 'rage_end');
+      toast(`🔥 Die Raserei von ${b.name} ist gebrochen!`, 'gold');
+    }
+    // Erinnerung: ab Mittwoch noch kein Treffer
+    const myDmg0 = ((cur.ranking || []).find(x => x.user_id === Cloud.user.id) || {}).damage || 0;
+    const wd0 = (new Date(now()).getDay() + 6) % 7;
+    if (fightable(r) && !cur.first_day && wd0 >= 2 && myDmg0 === 0 && !was(r.id, 'nohit')) {
+      mark(r.id, 'nohit');
+      queue(`<div class="win-title red">[ SYSTEM ] DEINE GILDE BRAUCHT DICH</div>
+        <div class="center">${bossPic(b, 90)}<p style="font-size:17px;font-weight:700">Du hast ${esc(b.name)} diese Woche noch nicht getroffen.</p>
+        <p>Jede erledigte Quest ist ein Treffer${motto(r) ? ` – ${esc(r.motto.name)} zählt doppelt` : ''}.</p></div>
+        <button class="btn red block mt" data-a="close">Los geht's</button>`);
     }
     if (r.status !== 'active') return;
     if (P <= 10 && !was(r.id, 'h10')) { mark(r.id, 'h10'); mark(r.id, 'h50'); sysNotify('[ SYSTEM ] Der Boss wankt!', `${b.name} hat nur noch ${Math.ceil(P)} % HP. Gebt ihm den Rest!`); toast(`⚔ ${b.name} wankt – nur noch ${Math.ceil(P)} % HP!`, 'gold'); }
@@ -199,7 +226,13 @@ const Raid = (() => {
       ${mottoHtml(r)}
       <div class="row between mt"><span class="orb" style="font-size:12px">HP</span><span><b class="orb">${fmt(r.hp)}</b> / ${fmt(r.max_hp)} · ${Math.ceil(P)} %</span></div>
       <div class="bar raid-hp"><i data-hp="${P}" style="width:${shownPct === null ? P : shownPct}%"></i></div>
-      <div class="row between sub" style="font-size:13px;margin-top:4px"><span>⏳ ${r.status === 'active' ? left(ends) + ' (So 24:00)' : 'Raid beendet'}</span><span>Dein Schaden: <b style="color:var(--gold)">${fmt(myDmg)}</b></span></div>
+      <div class="row between sub" style="font-size:13px;margin-top:4px"><span>⏳ ${r.status === 'active' ? left(ends) + ' (So 24:00)' : raging(r) ? 'Boss besiegt – Raserei läuft' : 'Raid beendet'}</span><span>Dein Schaden: <b style="color:var(--gold)">${fmt(myDmg)}</b></span></div>
+      ${r.status === 'defeated' && r.rage_max ? `<div class="rage-box ${raging(r) ? '' : 'done'}">
+        <div class="rage-title">${raging(r) ? '🔥 RASEREI-PHASE' : '🔥 RASEREI GEBROCHEN'}</div>
+        <div class="row between" style="font-size:14px"><span>Elite-Form</span><span><b class="orb">${fmt(r.rage_hp)}</b> / ${fmt(r.rage_max)}</span></div>
+        <div class="bar rage-bar"><i style="width:${ragePct(r)}%"></i></div>
+        <div class="sub" style="font-size:13px;margin-top:4px">${raging(r) ? `Bonus-Beute: <b style="color:#ff8c3a">+100 XP & Titel</b> für alle, die jetzt noch treffen · ${left(ends)}` : 'Bonus-Beute wurde verteilt.'}</div>
+      </div>` : ''}
       ${cur.first_day ? '<p class="raid-note">Deine ersten Quests starten morgen – dann kannst du in den Kampf einsteigen.</p>'
         : r.status === 'active' ? `<p class="raid-note">Jede erledigte Tagesquest = <b>Treffer</b>, alle Quests = <b>Bonus-Treffer</b>.${S.penalty ? ' <span style="color:var(--red)">Strafzone: halber Schaden.</span>' : ''}</p>` : ''}
       <h3 class="raid-h">SCHADENS-RANGLISTE</h3>
@@ -226,8 +259,8 @@ const Raid = (() => {
     return `<section class="sys-window raid-mini" data-a="raidGo" style="--bc:${esc(b.color || '#ff3b5c')}">
       ${bossPic(b, 44)}
       <div class="grow" style="min-width:0">
-        <div class="row between"><b class="raid-mname">${esc(b.name)}</b><span class="sub" style="font-size:12px;white-space:nowrap">${r.status === 'active' ? left(new Date(r.ends_at).getTime() - now()) : r.status === 'defeated' ? '✔ besiegt' : 'entkommen'}</span></div>
-        <div class="bar raid-hp-mini"><i style="width:${P}%"></i></div>
+        <div class="row between"><b class="raid-mname">${esc(b.name)}</b><span class="sub" style="font-size:12px;white-space:nowrap">${r.status === 'active' ? left(new Date(r.ends_at).getTime() - now()) : raging(r) ? '🔥 Raserei' : r.status === 'defeated' ? '✔ besiegt' : 'entkommen'}</span></div>
+        <div class="bar ${raging(r) ? 'rage-bar' : 'raid-hp-mini'}"><i style="width:${raging(r) ? ragePct(r) : P}%"></i></div>
       </div><span style="color:var(--red)">›</span></section>`;
   }
 
@@ -270,6 +303,7 @@ const Raid = (() => {
   setInterval(() => { if (!document.hidden && tab === 'gilde' && R()) { const el = document.querySelector('.raid-hp'); if (el) render(); } }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(true); });
 
-  return { refresh, sync, html, mini, afterRender, reset: () => { cur = null; at = 0; shownPct = null; } };
+  const zeroHitters = () => { if (!cur || !fightable(R())) return []; const hit = new Set((cur.ranking || []).map(x => x.user_id)); return (Cloud.members || []).filter(m => !hit.has(m.id)); };
+  return { zeroHitters, refresh, sync, html, mini, afterRender, reset: () => { cur = null; at = 0; shownPct = null; } };
 })();
 render();
