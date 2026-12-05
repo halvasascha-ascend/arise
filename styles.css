@@ -380,3 +380,10 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .duel-r b{font-family:'Orbitron'}
 .duel-a>i{background:linear-gradient(90deg,#2f7dff,#7fe3ff)}
 .duel-b>i{background:linear-gradient(90deg,#a3162f,#ff3b5c)}
+.fin{border-color:rgba(255,204,77,.5)}
+.fin::before,.fin::after{border-color:var(--gold)}
+.fin-goal{padding:10px 4px;border-bottom:1px solid rgba(255,204,77,.15);cursor:pointer}
+.fin-goal.done b{color:var(--gold)}
+.fin-miles{display:flex;gap:6px;margin-top:6px}
+.fin-miles span{font-family:'Orbitron';font-size:10px;padding:2px 6px;border:1px solid rgba(127,147,184,.3);color:var(--muted);border-radius:3px}
+.fin-miles span.on{color:var(--gold);border-color:var(--gold);background:rgba(255,204,77,.1)}

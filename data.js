@@ -82,7 +82,10 @@ const QUEST_CATALOG = [
   {key:'stretch',  cat:'mind',  name:'Dehnen / Mobility',    target:10,   unit:'Min.',     step:5},
   {key:'read',     cat:'mind',  name:'Lesen',                target:20,   unit:'Min.',     step:5},
   {key:'meditate', cat:'mind',  name:'Meditation',           target:10,   unit:'Min.',     step:5},
-  {key:'sleep',    cat:'mind',  name:'Schlaf',               target:7,    unit:'Std.',     step:0.5}
+  {key:'sleep',    cat:'mind',  name:'Schlaf',               target:7,    unit:'Std.',     step:0.5},
+  {key:'nospend',  cat:'finance', name:'Kein Spontankauf',   target:1,    unit:'×',        step:1},
+  {key:'expenses', cat:'finance', name:'Ausgaben notiert',   target:1,    unit:'×',        step:1},
+  {key:'nodelivery', cat:'finance', name:'Kein Lieferdienst', target:1,   unit:'×',        step:1}
 ];
 
 const DEFAULT_QUESTS = [
@@ -100,6 +103,9 @@ const ACHIEVEMENTS = [
   {id:'dungeons10',title:'Dungeon-Gänger',desc:'10 Dungeons abgeschlossen',test:s=>s.workouts.length>=10},
   {id:'dungeons50',title:'Raid-Veteran',desc:'50 Dungeons abgeschlossen',test:s=>s.workouts.length>=50},
   {id:'boss1',title:'Bossbrecher',desc:'Ersten Rekord (Boss) besiegt',test:s=>s.stats.bosses>=1},
+  {id:'save1',title:'Erste Sparrate',desc:'Erste Einzahlung auf ein Sparziel',test:s=>(s.stats.deposits||0)>=1},
+  {id:'goal1',title:'Schatzmeister',desc:'Ein Sparziel zu 100 % erreicht',test:s=>(s.stats.goalsReached||0)>=1},
+  {id:'nospend30',title:'Sparfuchs',desc:'30 Tage ohne Spontankauf (gesamt)',test:s=>{const q=s.settings.quests.find(x=>x.key==='nospend');return !!q&&Object.values(s.days).filter(d=>d.flags&&d.flags['q_'+q.id]).length>=30;}},
   {id:'duel1',title:'Duellant',desc:'Erstes Duell gewonnen',test:s=>(s.stats.duelWins||0)>=1},
   {id:'duel5',title:'Gladiator',desc:'5 Duelle gewonnen',test:s=>(s.stats.duelWins||0)>=5},
   {id:'support10',title:'Kamerad',desc:'10× einen Mitstreiter unterstützt',test:s=>(s.stats.supports||0)>=10},

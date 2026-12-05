@@ -166,7 +166,7 @@ const clampXP = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(v)));
 const PERSONAL_RE = /duolingo|sprache|vokabel|lern|lesen|buch|meditat|journal|tagebuch|schlaf|beten|bibel|instrument|gitarre|klavier|üben/i;
 function questPersonal(q) {
   const c = QUEST_CATALOG.find(x => x.key === q.key);
-  if (c && c.key !== 'custom') return c.cat === 'mind' || c.key === 'nosugar';
+  if (c && c.key !== 'custom') return c.cat === 'mind' || c.cat === 'finance' || c.key === 'nosugar';
   return PERSONAL_RE.test(q.name || '');
 }
 // Aufwand einer Quest in "Zusatz-XP" (5–20), unabhängig davon, ob sie Haupt- oder Zusatz-Quest ist
@@ -401,6 +401,7 @@ function vStatus() {
     <div class="row between mt"><span>Dungeons (7 Tage)</span><span class="orb">${wk}</span></div>
   </section>
 
+  ${typeof Finance !== 'undefined' ? Finance.html() : ''}
   <section class="sys-window">
     <div class="win-title">TITEL</div>
     <div class="chips">
@@ -1237,7 +1238,7 @@ A.qNew = () => { S.settings.quests.push({ id: uid(), name: 'Neue Quest', target:
 A.qProtein = () => { S.settings.quests.push({ id: 'qp', name: 'Proteinziel', target: 0, unit: 'g', auto: 'protein' }); save(); A.settings({ focus: 'quests' }); };
 A.qDel = ({ i }) => { S.settings.quests.splice(+i, 1); save(); A.settings({ focus: 'quests' }); };
 /* ---------------- Tägliche Quests wählen ---------------- */
-const QCATS = [['drink', '💧 PFLICHT: TRINKEN'], ['sport', '⚔️ SPORT · MINDESTENS 1'], ['food', '🍽 ERNÄHRUNG'], ['mind', '🧠 GEIST & ERHOLUNG'], ['custom', '✎ EIGENE QUESTS']];
+const QCATS = [['drink', '💧 PFLICHT: TRINKEN'], ['sport', '⚔️ SPORT · MINDESTENS 1'], ['food', '🍽 ERNÄHRUNG'], ['mind', '🧠 GEIST & ERHOLUNG'], ['finance', '💰 FINANZEN'], ['custom', '✎ EIGENE QUESTS']];
 let qpick = null;
 A.questPick = ({ first, news } = {}) => {
   const cur = S.settings.quests;
