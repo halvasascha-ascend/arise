@@ -72,8 +72,19 @@ begin
   assert cnt = 2, '4d: Top-3-Loot erwartet (2 Teilnehmer), war ' || cnt;
   select count(*) into cnt from public.raid_rewards where raid_id = r.id and user_id = u3;
   assert cnt = 0, '4e: Wer keinen Schaden gemacht hat, bekommt kein Loot';
+  -- Raserei-Phase: der Boss steht wieder auf
+  select * into r from public.raids where id = r.id;
+  assert r.rage_max >= 500 and r.rage_hp = r.rage_max, '4f: Raserei-Phase hätte starten müssen (rage ' || r.rage_hp || '/' || r.rage_max || ')';
   res := public.raid_hit('steps', false);
-  assert res->>'reason' = 'defeated', '4f: Nach dem Sieg kein Schaden mehr';
+  assert (res->>'rage')::boolean and (res->>'damage')::int = cfg.dmg_quest, '4g: Schaden nach dem Sieg geht auf die Raserei: ' || res::text;
+  assert (select phase from public.raid_hits where raid_id = r.id and quest_key = 'steps' and user_id = u2) = 2, '4h: Treffer muss als Phase 2 zählen';
+  update public.raids set rage_hp = 50 where id = r.id;
+  res := public.raid_hit('pullups', false);
+  assert (res->>'defeated')::boolean, '4i: Raserei hätte gebrochen sein müssen';
+  assert exists (select 1 from public.raid_rewards where raid_id = r.id and kind = 'rage' and user_id = u2), '4j: Raserei-Beute fehlt';
+  assert not exists (select 1 from public.raid_rewards where raid_id = r.id and kind = 'rage' and user_id = u1), '4k: Raserei-Beute nur für Phase-2-Kämpfer';
+  res := public.raid_hit('read', false);
+  assert res->>'reason' = 'defeated', '4l: Nach der Raserei kein Schaden mehr';
 
   -- ── 5. Loot abholen: genau einmal ──
   perform set_config('request.jwt.claims', json_build_object('sub', u1, 'role', 'authenticated')::text, true);

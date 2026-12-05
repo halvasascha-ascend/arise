@@ -39,6 +39,8 @@ alter table public.raid_config add column if not exists first_day_from date not 
 -- ("-1" = Boss einen Rang unter der Gilde, "0" = gleicher Rang, "1" = einen Rang darüber)
 alter table public.raid_config add column if not exists difficulty jsonb not null default '{"-1":0.7,"0":0.8,"1":0.9}';
 insert into public.raid_config (id) values (1) on conflict (id) do nothing;
+alter table public.raid_rewards drop constraint if exists raid_rewards_kind_check;
+alter table public.raid_rewards add constraint raid_rewards_kind_check check (kind in ('win','top3','participation','rage'));
 
 -- ---------- Raids, Treffer, Belohnungen ----------
 create table if not exists public.raids (
@@ -58,6 +60,10 @@ create table if not exists public.raids (
 );
 -- Motto der Woche: diese Quest macht doppelten Schaden ({"key": "pushups", "name": "Liegestütze"})
 alter table public.raids add column if not exists motto jsonb;
+-- Raserei-Phase: nach dem Sieg steht der Boss als Elite-Form wieder auf (Bonus-Beute, zählt für den MVP)
+alter table public.raids add column if not exists rage_max int not null default 0;
+alter table public.raids add column if not exists rage_hp int not null default 0;
+alter table public.raids add column if not exists rage_defeated_at timestamptz;
 create table if not exists public.raid_hits (
   id         bigserial primary key,
   raid_id    bigint not null references public.raids on delete cascade,
@@ -68,12 +74,13 @@ create table if not exists public.raid_hits (
   created_at timestamptz not null default now(),
   unique (raid_id, user_id, day, quest_key)       -- jede Quest zählt einmal pro Tag
 );
+alter table public.raid_hits add column if not exists phase smallint not null default 1;   -- 2 = Raserei-Phase
 create index if not exists raid_hits_raid_idx on public.raid_hits (raid_id, created_at desc);
 create table if not exists public.raid_rewards (
   id         bigserial primary key,
   raid_id    bigint not null references public.raids on delete cascade,
   user_id    uuid   not null references auth.users on delete cascade,
-  kind       text   not null check (kind in ('win','top3','participation')),
+  kind       text   not null check (kind in ('win','top3','participation','rage')),
   title      text,
   badge      text,
   xp         int    not null default 0,
@@ -120,6 +127,11 @@ begin
       from (select h.user_id, sum(h.damage) s, max(h.created_at) last_hit
             from public.raid_hits h where h.raid_id = p_raid group by h.user_id having sum(h.damage) > 0
             order by s desc, last_hit asc limit 3) t
+    on conflict do nothing;
+  elsif p_won is null then   -- Raserei-Phase besiegt: Beute für alle mit Schaden in Phase 2
+    insert into public.raid_rewards (raid_id, user_id, kind, title, badge, xp)
+      select p_raid, h.user_id, 'rage', 'Raserei-Bezwinger: ' || bn, '🔥', 100
+      from public.raid_hits h where h.raid_id = p_raid and h.phase = 2 group by h.user_id having sum(h.damage) > 0
     on conflict do nothing;
   else
     insert into public.raid_rewards (raid_id, user_id, kind, title, badge, xp)
@@ -203,7 +215,7 @@ begin
       when 'pullups' then 'Klimmzüge' when 'plank' then 'Plank' when 'run' then 'Laufen' when 'stretch' then 'Dehnen / Mobility'
       when 'nosugar' then 'Kein Zucker' when 'read' then 'Lesen' when 'meditate' then 'Meditation' else 'Schlaf' end)
   into res from picks
-  order by (n * 2 >= greatest(m, 1)) desc, random() * n desc
+  order by n desc, random()
   limit 1;
   return coalesce(res, '{"key":"pushups","name":"Liegestütze"}'::jsonb);
 end $$;
@@ -282,18 +294,33 @@ begin
   perform public.raid_current();
   select * into r from public.raids where guild = g and week_start = public.week_monday(today) for update;
   if not found then return json_build_object('ok', false, 'reason', 'no_raid'); end if;
-  if r.status <> 'active' then return json_build_object('ok', false, 'reason', r.status); end if;
+  if r.status = 'escaped' or (r.status = 'defeated' and r.rage_hp <= 0) then return json_build_object('ok', false, 'reason', r.status); end if;
   dmg := case when p_quest_key = '__all' then cfg.dmg_all_bonus else cfg.dmg_quest end;
   if r.motto->>'key' = p_quest_key then dmg := dmg * 2; end if;   -- Motto der Woche: doppelter Schaden
   if coalesce(p_penalty, false) then dmg := dmg / 2; end if;   -- Strafzone halbiert den Schaden
-  insert into public.raid_hits (raid_id, user_id, day, quest_key, damage) values (r.id, uid, today, p_quest_key, dmg)
+  insert into public.raid_hits (raid_id, user_id, day, quest_key, damage, phase) values (r.id, uid, today, p_quest_key, dmg, case when r.status = 'defeated' then 2 else 1 end)
   on conflict (raid_id, user_id, day, quest_key) do nothing returning id into hid;
   if hid is null then return json_build_object('ok', false, 'reason', 'already'); end if;
+  -- Raserei-Phase: Schaden geht auf die Elite-Form
+  if r.status = 'defeated' then
+    update public.raids set rage_hp = greatest(0, rage_hp - dmg) where id = r.id returning rage_hp into newhp;
+    if newhp = 0 then
+      update public.raids set rage_defeated_at = now() where id = r.id;
+      perform public.raid_award(r.id, null);
+      perform public.guild_post(g, null, 'raid', '🔥 Die Raserei von ' || (r.boss->>'name') || ' ist gebrochen! Letzter Treffer: ' || coalesce((select name from public.profiles where id = uid), 'ein Mitstreiter') || '.', null);
+    end if;
+    return json_build_object('ok', true, 'damage', dmg, 'motto', r.motto->>'key' = p_quest_key, 'rage', true, 'hp', newhp, 'max_hp', r.rage_max, 'defeated', newhp = 0);
+  end if;
   update public.raids set hp = greatest(0, hp - dmg) where id = r.id returning hp into newhp;
   if newhp = 0 then
-    update public.raids set status = 'defeated', defeated_at = now() where id = r.id;
+    -- Raserei-HP: 80 % des Schadens, den die Gilde in der restlichen Woche im gleichen Tempo machen würde (mind. 500)
+    update public.raids set status = 'defeated', defeated_at = now(),
+      rage_max = greatest(500, round(max_hp * 0.8 * greatest(0, extract(epoch from (ends_at - now())) / 86400) / 7 / 100) * 100)::int
+      where id = r.id;
+    update public.raids set rage_hp = rage_max where id = r.id;
     perform public.raid_award(r.id, true);
     perform public.guild_post(g, null, 'raid', '🏆 ' || (r.boss->>'name') || ' wurde besiegt! Der letzte Treffer kam von ' || coalesce((select name from public.profiles where id = uid), 'einem Mitstreiter') || '.', null);
+    perform public.guild_post(g, null, 'raid', '🔥 RASEREI! ' || (r.boss->>'name') || ' erhebt sich in Elite-Form. Weiter angreifen – Bonus-Beute für alle, die mitmachen!', null);
   end if;
   return json_build_object('ok', true, 'damage', dmg, 'motto', r.motto->>'key' = p_quest_key, 'hp', newhp, 'max_hp', r.max_hp, 'defeated', newhp = 0);
 end $$;
