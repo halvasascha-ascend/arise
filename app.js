@@ -135,8 +135,10 @@ function loseXP(n, reason) {
   log(`−${lost} XP · ${reason}`, 'red');
   return lost;
 }
-// Attribute wachsen nur noch über die Punkte beim Level-Up (A.stat) – nicht mehr automatisch.
-function addStats() { }
+function addStats(type, mult) {
+  const g = STAT_GAIN[type]; if (!g) return;
+  for (const k in g) S.player.stats[k] = Math.round((S.player.stats[k] + g[k] * mult) * 100) / 100;
+}
 function checkAchievements() {
   for (const a of ACHIEVEMENTS) {
     if (!S.achievements[a.id] && a.test(S)) {
@@ -386,7 +388,7 @@ function vStatus() {
     <div class="stats">${['str', 'agi', 'end', 'vit', 'int'].map(statRow).join('')}
       <div class="stat"><span class="name">PUNKTE</span><span class="val pts">${P.points}</span></div>
     </div>
-    <p class="sub">Attribute wachsen nur durch deine Punkte: Bei jedem Level-Up erhältst du 3 Punkte zum Verteilen.</p>
+    <p class="sub">Attribute wachsen durch Training, Quests und Ernährung. Bei jedem Level-Up erhältst du 3 Punkte zum Verteilen.</p>
   </section>
 
   <section class="sys-window">
