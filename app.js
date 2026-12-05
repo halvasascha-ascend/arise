@@ -66,6 +66,8 @@ function migrateQuests(s) {
 }
 function migrate(s) {
   migrateQuests(s);
+  // Keine Attributpunkte mehr beim Level-Up: offene Punkte verfallen, Attribute wachsen nur durch Training
+  if (s.player) s.player.points = 0;
   // Klimmzüge in 1er-Schritten (−1 / +1 / +5)
   for (const q of (s.settings && s.settings.quests) || []) if (q.key === 'pullups' && q.step === 5) q.step = 1;
   // Alte Playlist (vorher von Hand eingetragen) → neue Standard-Playlist verwenden
@@ -118,11 +120,11 @@ function gainXP(n, reason, opts = {}) {
   P.xp += n; P.totalXp += n;
   S.xpDays = S.xpDays || {}; S.xpDays[today()] = (S.xpDays[today()] || 0) + n;
   let ups = 0;
-  while (P.xp >= xpNeed(P.level)) { P.xp -= xpNeed(P.level); P.level++; P.points += 3; ups++; }
+  while (P.xp >= xpNeed(P.level)) { P.xp -= xpNeed(P.level); P.level++; ups++; }
   log(`+${n} XP · ${reason}${halved ? ' (Strafzone −50 %)' : ''}`, 'gold');
   if (!opts.quiet) toast(`+${n} XP · ${reason}`, 'gold');
   if (ups) {
-    log(`LEVEL UP! Level ${P.level} erreicht · +${3 * ups} Attributpunkte`, 'green');
+    log(`LEVEL UP! Level ${P.level} erreicht`, 'green');
     showLevelUp(P.level);
   }
   checkAchievements();
@@ -304,7 +306,7 @@ function toast(msg, cls = '') {
 }
 function showLevelUp(l) {
   const el = $('#levelup');
-  el.innerHTML = `<div class="lu"><p>[ SYSTEM ]</p><h1>LEVEL UP</h1><p>LEVEL ${l} · RANG ${rankOf(l)}</p><p class="sub">+3 Attributpunkte verfügbar</p></div>`;
+  el.innerHTML = `<div class="lu"><p>[ SYSTEM ]</p><h1>LEVEL UP</h1><p>LEVEL ${l} · RANG ${rankOf(l)}</p><p class="sub">Deine Attribute wachsen mit jedem Training weiter.</p></div>`;
   el.classList.remove('hidden');
   if (navigator.vibrate) navigator.vibrate([80, 60, 160]);
   clearTimeout(showLevelUp.t); showLevelUp.t = setTimeout(() => el.classList.add('hidden'), 2600);
@@ -364,7 +366,7 @@ function vStatus() {
   const P = S.player, need = xpNeed(P.level), st = P.stats;
   const t = dayTotals(today()), qs = questSplit().core, qDone = qs.filter(q => questProg(q) >= q.target).length;
   const weekAgo = Date.now() - 7 * 864e5, wk = S.workouts.filter(w => w.ts >= weekAgo).length;
-  const statRow = k => `<div class="stat"><span class="name">${STAT_NAMES[k]}</span><span class="row"><span class="val">${Math.floor(st[k])}</span>${P.points ? `<button class="plus" data-a="stat" data-k="${k}">+</button>` : ''}</span></div>`;
+  const statRow = k => `<div class="stat"><span class="name">${STAT_NAMES[k]}</span><span class="row"><span class="val">${Math.floor(st[k])}</span></span></div>`;
   const unlocked = ACHIEVEMENTS.filter(a => S.achievements[a.id]);
   const locked = ACHIEVEMENTS.filter(a => !S.achievements[a.id]);
   return (typeof Cloud !== 'undefined' ? Cloud.statusHtml() : '') + backupReminder() + `
@@ -386,9 +388,8 @@ function vStatus() {
   <section class="sys-window">
     <div class="win-title">ATTRIBUTE</div>
     <div class="stats">${['str', 'agi', 'end', 'vit', 'int'].map(statRow).join('')}
-      <div class="stat"><span class="name">PUNKTE</span><span class="val pts">${P.points}</span></div>
     </div>
-    <p class="sub">Attribute wachsen durch Training, Quests und Ernährung. Bei jedem Level-Up erhältst du 3 Punkte zum Verteilen.</p>
+    <p class="sub">Attribute wachsen nur durch das, was du wirklich machst: Gym → Stärke, Cardio → Ausdauer, Sport → Agilität, Ernährungsziele → Vitalität, Quests → Disziplin.</p>
   </section>
 
   <section class="sys-window">
@@ -445,7 +446,6 @@ A.musicSave = () => {
   S.settings.musicUrl = v; save(); closeModal(); toast(v ? '🎵 Eigene Playlist gespeichert' : '🎵 ARISE-Playlist von Sascha'); render();
 };
 A.musicReset = () => { S.settings.musicUrl = ''; save(); closeModal(); toast('🎵 ARISE-Playlist von Sascha'); render(); };
-A.stat = ({ k }) => { if (S.player.points < 1) return; S.player.points--; S.player.stats[k] += 1; save(); render(); };
 A.setTitle = ({ t }) => { S.player.title = t; save(); render(); toast(`Titel ausgerüstet: ${t}`); };
 
 /* ---------------- View: Quests ---------------- */
