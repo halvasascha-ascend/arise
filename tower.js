@@ -135,7 +135,7 @@ const Tower = (() => {
       <p class="center sub" style="margin:-6px 0 10px;letter-spacing:2px">DER TURM DER 100 WELTEN</p>
       <div class="tower-stat"><div><b>${t.max}</b><span>höchste Welt</span></div><div><b>${realm.ico}</b><span>${realm.name}</span></div><div><b class="gold">${g}</b><span>goldene Welt</span></div></div>
       ${bar(t.max, 100, 'tower-bar')}
-      ${rest ? `<div class="tower-rest"><b>🌙 Der Turm ruht</b><span>Dein Versuch für heute ist verbraucht. Das Tor öffnet sich wieder in <b id="towRest">${hms(untilMidnight())}</b>.</span></div>`
+      ${rest ? `<div class="tower-rest"><b>🔒 Die Tore sind geschlossen</b><span>Dein Versuch für heute ist verbraucht. Die Tore öffnen sich wieder in <b id="towRest">${hms(untilMidnight())}</b>.</span></div>`
         : t.max >= OPEN ? `<p class="sub center" style="margin:8px 0 0">Welt ${OPEN} bezwungen! Die Welten ${OPEN + 1}–100 öffnen sich bald.</p>`
         : `<div class="tower-next" data-a="towWorld" data-n="${next.n}" style="--rc:${next.realm.c}"><span class="sub">Nächste Welt</span><b>Welt ${next.n} · ${next.realm.ico} ${label(next)}</b><span class="xp">${next.xp} XP</span></div>`}
       <div class="row mt"><button class="btn primary grow" data-a="towOpen">🗼 Turm ansehen</button>${t.max && !rest ? `<button class="btn gold grow" data-a="towWorld" data-n="${g}">★ Goldene Welt ${g}</button>` : ''}</div>
@@ -186,7 +186,7 @@ const Tower = (() => {
     if (sealed()) return sealedModal();
     const w = world(n), t = T(), xp = preview(n), best = t.best[n], gold = golden() === n, hard = w.limit === 0 || w.boss || n >= 40;
     const btn = t.run ? '<button class="btn primary grow" disabled>Läuft schon eine Welt</button>'
-      : usedToday() ? `<button class="btn primary grow" disabled>🌙 Morgen wieder (${hms(untilMidnight())})</button>`
+      : usedToday() ? `<button class="btn primary grow" disabled>🔒 Tore geschlossen (${hms(untilMidnight())})</button>`
       : `<button class="btn tw-open grow" data-a="towStart" data-n="${n}">⚔ Tor öffnen</button>`;
     openModal(`<div class="tw-gate${w.boss ? ' boss' : ''}${gold ? ' golden' : ''}" style="--rc:${w.realm.c}">
         <div class="tw-top"><span>${w.realm.ico} ${esc(w.realm.name.toUpperCase())}</span><span>${label(w).toUpperCase()}</span></div>
@@ -258,7 +258,7 @@ const Tower = (() => {
       ${w.boss && first ? `<p class="center" style="font-size:22px;font-weight:700;color:var(--gold)">👑 ${esc(w.boss)} besiegt!</p><p class="center">Neuer Titel: <b class="gold">${esc(bossTitle(w.boss))}</b></p>` : ''}
       <p class="center" style="font-size:28px;font-weight:700;color:var(--gold);margin:6px 0">+${got} XP</p>
       <p class="center sub">Zeit: ${mmss(ms)}${record ? ' · <b class="gold">neue Bestzeit!</b>' : ''}${over ? ' · über dem Limit' : ''}</p>
-      ${first && r.n < OPEN ? `<p class="center">🔓 Welt ${r.n + 1} ist jetzt frei – ihr Tor öffnet sich morgen.</p>` : '<p class="center sub">Der Turm ruht bis Mitternacht.</p>'}
+      ${first && r.n < OPEN ? `<p class="center">🔓 Welt ${r.n + 1} ist jetzt frei – ihr Tor öffnet sich morgen.</p>` : '<p class="center sub">Die Tore sind bis Mitternacht geschlossen.</p>'}
       ${first && r.n === OPEN ? `<p class="center">Du hast die erste Hälfte des Turms bezwungen. Die Welten ${OPEN + 1}–100 folgen.</p>` : ''}
       <div class="row mt"><button class="btn primary block" data-a="close">Weiter</button></div>`);
   };
