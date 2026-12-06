@@ -280,5 +280,17 @@ const Tower = (() => {
     const box = el.parentElement; if (over && !box.classList.contains('over')) { box.classList.add('over'); document.getElementById('towL').textContent = 'über dem Limit – halbe XP'; }
   }, 1000);
 
-  return { card, world, golden, unlocked };
+  /* ---------------- Turmfortschritt im Status ---------------- */
+  function statusRow() {
+    const t = T(), realm = REALMS[Math.floor((Math.max(1, t.max) - 1) / 10)];
+    const st = t.run ? ['run', '⚔ Welt ' + t.run.n + ' läuft'] : sealed() ? ['seal', '⛓ versiegelt'] : usedToday() ? ['shut', '🔒 Tore geschlossen'] : ['open', '✦ Tor offen'];
+    return `<div class="tower-status" data-a="towHome" style="--rc:${realm.c}">
+      <div class="row between"><b>🗼 ZENIT</b><span class="tws ${st[0]}">${st[1]}</span></div>
+      <div class="row between sub"><span>${realm.ico} ${realm.name}</span><span>Welt <b>${t.max}</b> / 100</span></div>
+      ${bar(t.max, 100, 'tower-bar')}
+    </div>`;
+  }
+  A.towHome = () => { tab = 'dungeon'; render(); window.scrollTo(0, 0); };
+
+  return { card, world, golden, unlocked, statusRow };
 })();
