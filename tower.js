@@ -2,27 +2,27 @@
 /* ============================================================
    ARISE · ZENIT – Der Turm der 100 Welten  (Ausbaustufe 1: Welten 1–50)
    Farm-Dungeon unter „Dungeon“: jede Welt ist eine feste Prüfung (nur Körpergewicht, Gehen, Laufen).
-   - Erste erfolgreiche Runde schaltet die nächste Welt frei, freie Welten beliebig oft farmen.
-   - Farm-Bremse am selben Tag: 100 % / 50 % / ab dem 3. Lauf 25 %, 30 Min. Pause pro Welt.
+   - Pro Tag genau EIN Lauf (neue Welt oder Wiederholung). Wer betritt, hat seinen Versuch verbraucht.
+   - Die Aufgabe einer Welt bleibt verborgen, bis man das Tor öffnet.
+   - Erste erfolgreiche Runde schaltet die nächste Welt frei.
    - Zeitlimit: drüber = halbe XP. Goldene Welt des Tages: doppelte XP.
+   - In der Strafzone ist der Turm versiegelt.
    - Bosse (jede 10. Welt) zählen über das Tageslimit hinaus und schalten einen Titel frei.
    - Kein Raid-Schaden, zählt nicht für Tagesquests, Attribute wachsen mit.
    ============================================================ */
 const Tower = (() => {
   const OPEN = 50;            // aktuell gebaute Welten
-  const COOLDOWN = 30 * 60000;
-  const FARM = [1, 0.5, 0.25];
   const REALMS = [
-    { ico: '🪨', name: 'Steinkeller', focus: 'Grundlagen' },
-    { ico: '🔥', name: 'Glutschmiede', focus: 'Kraft' },
-    { ico: '🌊', name: 'Sturmküste', focus: 'Ausdauer' },
-    { ico: '❄️', name: 'Frostgipfel', focus: 'Härte' },
-    { ico: '🌿', name: 'Dornenwald', focus: 'Elite' },
-    { ico: '🏜️', name: 'Aschewüste', focus: 'Langstrecke' },
-    { ico: '⚡', name: 'Donnerfeste', focus: 'Explosivkraft' },
-    { ico: '🩸', name: 'Blutmond-Arena', focus: 'Volumen' },
-    { ico: '🌌', name: 'Sternenabgrund', focus: 'Skills' },
-    { ico: '🌑', name: 'Schattenthron', focus: 'Finale' },
+    { ico: '🪨', name: 'Steinkeller', focus: 'Grundlagen', c: '#9aa3b5' },
+    { ico: '🔥', name: 'Glutschmiede', focus: 'Kraft', c: '#ff7a2f' },
+    { ico: '🌊', name: 'Sturmküste', focus: 'Ausdauer', c: '#3fb6ff' },
+    { ico: '❄️', name: 'Frostgipfel', focus: 'Härte', c: '#bfe9ff' },
+    { ico: '🌿', name: 'Dornenwald', focus: 'Elite', c: '#4fd17a' },
+    { ico: '🏜️', name: 'Aschewüste', focus: 'Langstrecke', c: '#e0b36a' },
+    { ico: '⚡', name: 'Donnerfeste', focus: 'Explosivkraft', c: '#ffe14d' },
+    { ico: '🩸', name: 'Blutmond-Arena', focus: 'Volumen', c: '#ff3b5c' },
+    { ico: '🌌', name: 'Sternenabgrund', focus: 'Skills', c: '#8f7bff' },
+    { ico: '🌑', name: 'Schattenthron', focus: 'Finale', c: '#b06bff' },
   ];
   // [Teile, Limit in Min. (0 = bis 24 Uhr), XP, Art (k = Kraft, a = Ausdauer), Boss-Name]
   const W = [
@@ -85,8 +85,9 @@ const Tower = (() => {
     return t;
   };
   const unlocked = () => Math.min(OPEN, T().max + 1);
-  const runsToday = n => { const r = T().runs[n]; return r && r.day === today() ? r.count : 0; };
-  const cooldownLeft = n => { const r = T().runs[n]; return r && r.last ? Math.max(0, COOLDOWN - (Date.now() - r.last)) : 0; };
+  // 1 Lauf pro Tag: t.used = Tag, an dem der Versuch verbraucht wurde (beim Betreten)
+  const usedToday = () => T().used === today();
+  const untilMidnight = () => { const d = new Date(); d.setHours(24, 0, 0, 0); return d - Date.now(); };
   // Goldene Welt: einmal pro Tag ausgelost und dann den ganzen Tag fest (auch wenn neue Welten frei werden)
   function golden() {
     const t = T();
@@ -100,11 +101,8 @@ const Tower = (() => {
   const label = w => w.boss ? `Boss „${w.boss}“` : w.guard ? 'Wächter' : 'Prüfung';
   const limitTxt = w => w.limit ? `${w.limit} Min.` : 'bis 24 Uhr';
   const mmss = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return s >= 3600 ? hms(s * 1000) : `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; };
-  function preview(n) {   // XP, die ein Lauf jetzt bringen würde (im Zeitlimit)
-    const w = world(n); let xp = w.xp * FARM[Math.min(2, runsToday(n))];
-    if (golden() === n) xp *= 2;
-    return Math.round(xp);
-  }
+  const preview = n => world(n).xp * (golden() === n ? 2 : 1);   // XP im Zeitlimit
+  const hidden = '<span class="tw-hide">? ? ?</span>';
 
   /* ---------------- Strafzone versiegelt den Turm ---------------- */
   const sealed = () => !!S.penalty;
@@ -131,14 +129,17 @@ const Tower = (() => {
     if (sealed()) return sealedCard();
     const next = world(unlocked()), g = golden();
     const realm = REALMS[Math.floor((Math.max(1, t.max) - 1) / 10)];
+    const rest = usedToday();
     return `<section class="sys-window tower">
       <div class="win-title tower-t">🗼 ZENIT</div>
       <p class="center sub" style="margin:-6px 0 10px;letter-spacing:2px">DER TURM DER 100 WELTEN</p>
       <div class="tower-stat"><div><b>${t.max}</b><span>höchste Welt</span></div><div><b>${realm.ico}</b><span>${realm.name}</span></div><div><b class="gold">${g}</b><span>goldene Welt</span></div></div>
       ${bar(t.max, 100, 'tower-bar')}
-      ${t.max >= OPEN ? `<p class="sub center" style="margin:8px 0 0">Welt ${OPEN} bezwungen! Die Welten ${OPEN + 1}–100 öffnen sich bald.</p>`
-        : `<div class="tower-next" data-a="towWorld" data-n="${next.n}"><span class="sub">Nächste Welt</span><b>Welt ${next.n} · ${esc(next.parts.length > 1 ? label(next) : next.parts[0])}</b><span class="xp">${next.xp} XP</span></div>`}
-      <div class="row mt"><button class="btn primary grow" data-a="towOpen">🗼 Turm betreten</button>${t.max ? `<button class="btn gold grow" data-a="towWorld" data-n="${g}">★ Goldene Welt ${g}</button>` : ''}</div>
+      ${rest ? `<div class="tower-rest"><b>🌙 Der Turm ruht</b><span>Dein Versuch für heute ist verbraucht. Das Tor öffnet sich wieder in <b id="towRest">${hms(untilMidnight())}</b>.</span></div>`
+        : t.max >= OPEN ? `<p class="sub center" style="margin:8px 0 0">Welt ${OPEN} bezwungen! Die Welten ${OPEN + 1}–100 öffnen sich bald.</p>`
+        : `<div class="tower-next" data-a="towWorld" data-n="${next.n}" style="--rc:${next.realm.c}"><span class="sub">Nächste Welt</span><b>Welt ${next.n} · ${next.realm.ico} ${label(next)}</b><span class="xp">${next.xp} XP</span></div>`}
+      <div class="row mt"><button class="btn primary grow" data-a="towOpen">🗼 Turm ansehen</button>${t.max && !rest ? `<button class="btn gold grow" data-a="towWorld" data-n="${g}">★ Goldene Welt ${g}</button>` : ''}</div>
+      ${rest ? '' : '<p class="sub center" style="font-size:12px;margin:8px 0 0">1 Versuch pro Tag · die Aufgabe siehst du erst hinter dem Tor.</p>'}
     </section>`;
   }
   function runCard(run) {
@@ -161,7 +162,7 @@ const Tower = (() => {
     const t = T(), u = unlocked(), g = golden();
     const realmIdx = Math.floor((Math.min(u, OPEN) - 1) / 10);
     let html = `<div class="win-title tower-t">🗼 ZENIT · TURM DER 100 WELTEN</div>
-      <p class="sub center" style="font-size:13px;margin:0 0 8px">Erste Runde schaltet die nächste Welt frei. Freie Welten kannst du beliebig oft farmen.</p>`;
+      <p class="sub center" style="font-size:13px;margin:0 0 8px">Ein Versuch pro Tag. Was hinter einem Tor wartet, erfährst du erst, wenn du es öffnest.</p>`;
     REALMS.forEach((r, ri) => {
       const from = ri * 10 + 1, to = from + 9;
       const built = from <= OPEN;
@@ -169,7 +170,7 @@ const Tower = (() => {
       if (built) for (let n = from; n <= to; n++) {
         const w = world(n), open = n <= u, done = n <= t.max;
         html += `<div class="tower-w ${open ? '' : 'locked'} ${w.boss ? 'boss' : w.guard ? 'guard' : ''} ${g === n ? 'golden' : ''}" ${open ? `data-a="towWorld" data-n="${n}"` : ''}>
-          <span class="no">${n}</span><span class="grow">${esc(w.boss ? '👑 ' + w.boss : w.parts.length > 1 ? (w.guard ? '🛡 Wächter' : w.parts.join(' + ')) : w.parts[0])}</span>
+          <span class="no">${n}</span><span class="grow">${w.boss ? '👑 ' + esc(w.boss) : w.guard ? '🛡 Wächter' : open ? 'Prüfung' : hidden}</span>
           <span class="xp">${open ? (done ? '✔ ' : '') + w.xp + ' XP' : '🔒'}</span></div>`;
       }
       html += '</details>';
@@ -179,47 +180,73 @@ const Tower = (() => {
     openModal(html);
   };
 
-  /* ---------------- Einzelne Welt ---------------- */
+  /* ---------------- Einzelne Welt: das Tor ---------------- */
   A.towWorld = ({ n }) => {
     n = +n; if (!(n >= 1 && n <= unlocked())) return;
     if (sealed()) return sealedModal();
-    const w = world(n), t = T(), rt = runsToday(n), cd = cooldownLeft(n), xp = preview(n);
-    const best = t.best[n];
-    openModal(`<div class="win-title tower-t">🗼 WELT ${n}</div>
-      <p class="center sub" style="margin:-4px 0 10px">${w.realm.ico} ${w.realm.name} · ${label(w)}${golden() === n ? ' · <b class="gold">★ goldene Welt (2× XP)</b>' : ''}</p>
-      ${w.boss ? `<p class="center" style="font-size:20px;font-weight:700;color:var(--gold);margin:0 0 8px">👑 ${esc(w.boss)}</p>` : ''}
-      ${w.parts.map(p => `<div class="tower-part static"><span class="box">•</span><span>${esc(p)}</span></div>`).join('')}
-      <div class="tower-info">
-        <div><span class="sub">Zeitlimit</span><b>${limitTxt(w)}</b></div>
-        <div><span class="sub">XP jetzt</span><b class="gold">${xp}</b></div>
-        <div><span class="sub">Heute</span><b>${rt}×</b></div>
-        <div><span class="sub">Bestzeit</span><b>${best ? mmss(best) : '—'}</b></div>
-      </div>
-      <p class="sub" style="font-size:12px">${rt ? `Farm-Bremse: ${rt + 1}. Lauf heute = ${Math.round(FARM[Math.min(2, rt)] * 100)} % XP. ` : ''}Über dem Zeitlimit gibt es die halben XP.${w.boss ? ' Boss-XP zählen über das Tageslimit hinaus.' : ''}</p>
-      ${w.limit === 0 || w.boss || n >= 40 ? '<p class="sub" style="font-size:12px;color:var(--red)">⚠ Harte Prüfung: genug trinken, Pausen machen, bei Schmerzen abbrechen.</p>' : ''}
-      ${w.boss && t.max >= n ? `<p class="sub center" style="font-size:12px">Titel „${esc(bossTitle(w.boss))}“ ist bereits deiner.</p>` : ''}
-      <div class="row mt"><button class="btn ghost grow" data-a="close">Zurück</button>
-      ${T().run ? '<button class="btn primary grow" disabled>Läuft schon eine Welt</button>'
-        : cd ? `<button class="btn primary grow" disabled>Pause: noch ${Math.ceil(cd / 60000)} Min.</button>`
-        : `<button class="btn primary grow" data-a="towStart" data-n="${n}">⚔ Betreten</button>`}</div>`);
+    const w = world(n), t = T(), xp = preview(n), best = t.best[n], gold = golden() === n, hard = w.limit === 0 || w.boss || n >= 40;
+    const btn = t.run ? '<button class="btn primary grow" disabled>Läuft schon eine Welt</button>'
+      : usedToday() ? `<button class="btn primary grow" disabled>🌙 Morgen wieder (${hms(untilMidnight())})</button>`
+      : `<button class="btn tw-open grow" data-a="towStart" data-n="${n}">⚔ Tor öffnen</button>`;
+    openModal(`<div class="tw-gate${w.boss ? ' boss' : ''}${gold ? ' golden' : ''}" style="--rc:${w.realm.c}">
+        <div class="tw-top"><span>${w.realm.ico} ${esc(w.realm.name.toUpperCase())}</span><span>${label(w).toUpperCase()}</span></div>
+        <div class="tw-arch">
+          <div class="tw-no">${n}</div>
+          <div class="tw-word">WELT</div>
+          ${w.boss ? `<div class="tw-boss">👑 ${esc(w.boss)}</div>` : ''}
+          <div class="tw-seal">🔒 Aufgabe verborgen</div>
+        </div>
+        ${gold ? '<div class="tw-gold">★ GOLDENE WELT · 2× XP</div>' : ''}
+        <div class="tower-info">
+          <div><span class="sub">Zeitlimit</span><b>${limitTxt(w)}</b></div>
+          <div><span class="sub">XP</span><b class="gold">${xp}</b></div>
+          <div><span class="sub">Bezwungen</span><b>${t.clears[n] || 0}×</b></div>
+          <div><span class="sub">Bestzeit</span><b>${best ? mmss(best) : '—'}</b></div>
+        </div>
+        <p class="tw-warn">Nur <b>ein Versuch pro Tag</b>. Sobald du das Tor öffnest, siehst du die Aufgabe und die Zeit läuft. Abbrechen verbraucht den Versuch.${w.boss && t.max < n ? ' Boss-XP zählen über das Tageslimit hinaus.' : ''}</p>
+        ${hard ? '<p class="tw-warn red">⚠ Harte Prüfung: genug trinken, Pausen machen, bei Schmerzen abbrechen.</p>' : ''}
+        ${w.boss && t.max >= n ? `<p class="sub center" style="font-size:12px">Titel „${esc(bossTitle(w.boss))}“ ist bereits deiner.</p>` : ''}
+        <div class="row mt"><button class="btn ghost grow" data-a="close">Zurück</button>${btn}</div>
+      </div>`);
   };
   A.towStart = ({ n }) => {
-    n = +n; const t = T(); if (sealed()) return sealedModal(); if (t.run || n > unlocked() || cooldownLeft(n)) return;
+    n = +n; const t = T(); if (sealed()) return sealedModal(); if (t.run || usedToday() || n > unlocked()) return;
     const w = world(n);
+    t.used = today();
     t.run = { n, start: Date.now(), done: w.parts.map(() => false) };
     closeModal(); tab = 'dungeon'; save(); render(); window.scrollTo(0, 0);
-    toast(`🗼 Welt ${n} betreten – ${limitTxt(w)} laufen!`, 'gold');
+    gateIntro(w);
   };
+  // Tor-Animation: Torflügel öffnen sich, dann wird die Prüfung enthüllt
+  function gateIntro(w) {
+    const old = document.querySelector('.tw-intro'); if (old) old.remove();
+    const d = document.createElement('div');
+    d.className = 'tw-intro' + (w.boss ? ' boss' : '');
+    d.style.setProperty('--rc', w.realm.c);
+    d.innerHTML = `<div class="tw-bg"></div><div class="tw-burst"></div>
+      <div class="tw-door l"></div><div class="tw-door r"></div>
+      <div class="tw-in">
+        <div class="tw-sys">[ SYSTEM ] TOR GEÖFFNET</div>
+        <div class="tw-ico">${w.boss ? '👑' : w.realm.ico}</div>
+        <div class="tw-big">WELT ${w.n}</div>
+        <div class="tw-realm">${esc(w.realm.name)} · ${w.boss ? esc('Boss „' + w.boss + '“') : label(w)}</div>
+        <div class="tw-trial">DEINE PRÜFUNG</div>
+        ${w.parts.map((p, i) => `<div class="tw-p" style="animation-delay:${2.1 + i * 0.35}s">${esc(p)}</div>`).join('')}
+        <div class="tw-lim" style="animation-delay:${2.3 + w.parts.length * 0.35}s">⏱ ${limitTxt(w)} · die Zeit läuft</div>
+        <button class="btn tw-open block" data-a="towGo" style="animation-delay:${2.5 + w.parts.length * 0.35}s">⚔ LOS!</button>
+      </div>`;
+    document.body.appendChild(d);
+  }
+  A.towGo = () => { const d = document.querySelector('.tw-intro'); if (d) d.remove(); };
   A.towPart = ({ i }) => { const r = T().run; if (!r) return; r.done[+i] = !r.done[+i]; save(); render(); };
-  A.towAbort = () => confirmBox('Welt abbrechen?', 'Der Lauf zählt nicht. Du kannst die Welt jederzeit neu betreten.', () => { delete T().run; save(); render(); }, 'red');
+  A.towAbort = () => confirmBox('Welt abbrechen?', 'Der Lauf zählt nicht und dein Versuch für heute ist verbraucht. Morgen öffnet sich der Turm wieder.', () => { delete T().run; save(); render(); }, 'red');
   A.towFinish = () => {
     const t = T(), r = t.run; if (sealed()) return sealedModal(); if (!r || !r.done.every(Boolean)) return;
     const w = world(r.n), ms = Date.now() - r.start, over = ms > limitMs(w, r);
-    const rt = runsToday(r.n), first = r.n > t.max, gold = golden() === r.n;
-    let xp = w.xp * FARM[Math.min(2, rt)] * (gold ? 2 : 1) * (over ? 0.5 : 1);
+    const first = r.n > t.max, gold = golden() === r.n;
+    let xp = w.xp * (gold ? 2 : 1) * (over ? 0.5 : 1);
     xp = Math.max(1, Math.round(xp));
     delete t.run;
-    t.runs[r.n] = { day: today(), count: rt + 1, last: Date.now() };
     t.clears[r.n] = (t.clears[r.n] || 0) + 1;
     const record = !over && (!t.best[r.n] || ms < t.best[r.n]);
     if (record) t.best[r.n] = ms;
@@ -231,9 +258,9 @@ const Tower = (() => {
       ${w.boss && first ? `<p class="center" style="font-size:22px;font-weight:700;color:var(--gold)">👑 ${esc(w.boss)} besiegt!</p><p class="center">Neuer Titel: <b class="gold">${esc(bossTitle(w.boss))}</b></p>` : ''}
       <p class="center" style="font-size:28px;font-weight:700;color:var(--gold);margin:6px 0">+${got} XP</p>
       <p class="center sub">Zeit: ${mmss(ms)}${record ? ' · <b class="gold">neue Bestzeit!</b>' : ''}${over ? ' · über dem Limit' : ''}</p>
-      ${first && r.n < OPEN ? `<p class="center">🔓 Welt ${r.n + 1} ist jetzt frei.</p>` : ''}
+      ${first && r.n < OPEN ? `<p class="center">🔓 Welt ${r.n + 1} ist jetzt frei – ihr Tor öffnet sich morgen.</p>` : '<p class="center sub">Der Turm ruht bis Mitternacht.</p>'}
       ${first && r.n === OPEN ? `<p class="center">Du hast die erste Hälfte des Turms bezwungen. Die Welten ${OPEN + 1}–100 folgen.</p>` : ''}
-      <div class="row mt">${first && r.n < OPEN ? `<button class="btn ghost grow" data-a="close">Später</button><button class="btn primary grow" data-a="towWorld" data-n="${r.n + 1}">Welt ${r.n + 1} ansehen</button>` : '<button class="btn primary block" data-a="close">Weiter</button>'}</div>`);
+      <div class="row mt"><button class="btn primary block" data-a="close">Weiter</button></div>`);
   };
 
   const bossTitle = b => `Bezwinger: ${b}`;
@@ -245,6 +272,8 @@ const Tower = (() => {
 
   // Timer im laufenden Lauf
   setInterval(() => {
+    const rest = document.getElementById('towRest');
+    if (rest) { const ms = untilMidnight(); if (S.tower && S.tower.used !== today()) render(); else rest.textContent = hms(ms); }
     const el = document.getElementById('towT'), r = S.tower && S.tower.run; if (!el || !r) return;
     const w = world(r.n), e = Date.now() - r.start, lim = limitMs(w, r), over = e > lim;
     el.textContent = over ? '+' + mmss(e - lim) : mmss(lim - e);
