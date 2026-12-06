@@ -486,3 +486,6 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .tws{font-size:12px;font-weight:700;padding:2px 8px;border-radius:10px}
 .tws.open{color:var(--green);background:rgba(61,255,168,.1)}.tws.run{color:var(--gold);background:rgba(255,204,77,.12)}
 .tws.shut{color:var(--muted);background:rgba(143,163,198,.12)}.tws.seal{color:var(--red);background:rgba(255,59,92,.12)}
+.tower-next{cursor:default}
+.btn.tw-enter{grid-column:1/3;margin-top:10px;padding:14px;font-family:'Orbitron';font-size:16px;letter-spacing:2px;border-radius:8px}
+.tw-go{flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:6px;background:rgba(176,107,255,.25);border:1px solid rgba(176,107,255,.6);font-size:14px}

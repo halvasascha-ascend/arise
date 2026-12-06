@@ -137,7 +137,8 @@ const Tower = (() => {
       ${bar(t.max, 100, 'tower-bar')}
       ${rest ? `<div class="tower-rest"><b>🔒 Die Tore sind geschlossen</b><span>Dein Versuch für heute ist verbraucht. Die Tore öffnen sich wieder in <b id="towRest">${hms(untilMidnight())}</b>.</span></div>`
         : t.max >= OPEN ? `<p class="sub center" style="margin:8px 0 0">Welt ${OPEN} bezwungen! Die Welten ${OPEN + 1}–100 öffnen sich bald.</p>`
-        : `<div class="tower-next" data-a="towWorld" data-n="${next.n}" style="--rc:${next.realm.c}"><span class="sub">Nächste Welt</span><b>Welt ${next.n} · ${next.realm.ico} ${label(next)}</b><span class="xp">${next.xp} XP</span></div>`}
+        : `<div class="tower-next" style="--rc:${next.realm.c}"><span class="sub">Nächste Welt</span><b>Welt ${next.n} · ${next.realm.ico} ${label(next)}</b><span class="xp">${next.xp} XP</span>
+          <button class="btn tw-open tw-enter" data-a="towWorld" data-n="${next.n}">⚔ WELT ${next.n} BETRETEN</button></div>`}
       <div class="row mt"><button class="btn primary grow" data-a="towOpen">🗼 Turm ansehen</button>${t.max && !rest ? `<button class="btn gold grow" data-a="towWorld" data-n="${g}">★ Goldene Welt ${g}</button>` : ''}</div>
       ${rest ? '' : '<p class="sub center" style="font-size:12px;margin:8px 0 0">1 Versuch pro Tag · die Aufgabe siehst du erst hinter dem Tor.</p>'}
     </section>`;
@@ -162,7 +163,8 @@ const Tower = (() => {
     const t = T(), u = unlocked(), g = golden();
     const realmIdx = Math.floor((Math.min(u, OPEN) - 1) / 10);
     let html = `<div class="win-title tower-t">🗼 ZENIT · TURM DER 100 WELTEN</div>
-      <p class="sub center" style="font-size:13px;margin:0 0 8px">Ein Versuch pro Tag. Was hinter einem Tor wartet, erfährst du erst, wenn du es öffnest.</p>`;
+      <p class="sub center" style="font-size:13px;margin:0 0 8px">Ein Versuch pro Tag. Was hinter einem Tor wartet, erfährst du erst, wenn du es öffnest.</p>
+      ${!usedToday() && !t.run && t.max < OPEN ? `<button class="btn tw-open tw-enter block" style="--rc:${world(u).realm.c}" data-a="towWorld" data-n="${u}">⚔ WELT ${u} BETRETEN</button>` : ''}`;
     REALMS.forEach((r, ri) => {
       const from = ri * 10 + 1, to = from + 9;
       const built = from <= OPEN;
@@ -171,7 +173,7 @@ const Tower = (() => {
         const w = world(n), open = n <= u, done = n <= t.max;
         html += `<div class="tower-w ${open ? '' : 'locked'} ${w.boss ? 'boss' : w.guard ? 'guard' : ''} ${g === n ? 'golden' : ''}" ${open ? `data-a="towWorld" data-n="${n}"` : ''}>
           <span class="no">${n}</span><span class="grow">${w.boss ? '👑 ' + esc(w.boss) : w.guard ? '🛡 Wächter' : open ? 'Aufgabe' : hidden}</span>
-          <span class="xp">${open ? (done ? '✔ ' : '') + w.xp + ' XP' : '🔒'}</span></div>`;
+          <span class="xp">${open ? (done ? '✔ ' : '') + w.xp + ' XP' : '🔒'}</span>${open && !usedToday() && !t.run ? '<span class="tw-go">⚔</span>' : ''}</div>`;
       }
       html += '</details>';
     });
