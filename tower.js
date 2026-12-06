@@ -1,7 +1,7 @@
 'use strict';
 /* ============================================================
    ARISE · ZENIT – Der Turm der 100 Welten  (Ausbaustufe 1: Welten 1–50)
-   Farm-Dungeon unter „Dungeon“: jede Welt ist eine feste Prüfung (nur Körpergewicht, Gehen, Laufen).
+   Farm-Dungeon unter „Dungeon“: jede Welt ist eine feste Aufgabe (nur Körpergewicht, Gehen, Laufen).
    - Pro Tag genau EIN Lauf (neue Welt oder Wiederholung). Wer betritt, hat seinen Versuch verbraucht.
    - Die Aufgabe einer Welt bleibt verborgen, bis man das Tor öffnet.
    - Erste erfolgreiche Runde schaltet die nächste Welt frei.
@@ -98,7 +98,7 @@ const Tower = (() => {
     return t.gold.n;
   }
   const limitMs = (w, run) => w.limit ? w.limit * 60000 : (() => { const d = new Date(run.start); d.setHours(24, 0, 0, 0); return d - run.start; })();
-  const label = w => w.boss ? `Boss „${w.boss}“` : w.guard ? 'Wächter' : 'Prüfung';
+  const label = w => w.boss ? `Boss „${w.boss}“` : w.guard ? 'Wächter' : 'Aufgabe';
   const limitTxt = w => w.limit ? `${w.limit} Min.` : 'bis 24 Uhr';
   const mmss = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return s >= 3600 ? hms(s * 1000) : `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; };
   const preview = n => world(n).xp * (golden() === n ? 2 : 1);   // XP im Zeitlimit
@@ -170,7 +170,7 @@ const Tower = (() => {
       if (built) for (let n = from; n <= to; n++) {
         const w = world(n), open = n <= u, done = n <= t.max;
         html += `<div class="tower-w ${open ? '' : 'locked'} ${w.boss ? 'boss' : w.guard ? 'guard' : ''} ${g === n ? 'golden' : ''}" ${open ? `data-a="towWorld" data-n="${n}"` : ''}>
-          <span class="no">${n}</span><span class="grow">${w.boss ? '👑 ' + esc(w.boss) : w.guard ? '🛡 Wächter' : open ? 'Prüfung' : hidden}</span>
+          <span class="no">${n}</span><span class="grow">${w.boss ? '👑 ' + esc(w.boss) : w.guard ? '🛡 Wächter' : open ? 'Aufgabe' : hidden}</span>
           <span class="xp">${open ? (done ? '✔ ' : '') + w.xp + ' XP' : '🔒'}</span></div>`;
       }
       html += '</details>';
@@ -204,7 +204,7 @@ const Tower = (() => {
           <div><span class="sub">Bestzeit</span><b>${best ? mmss(best) : '—'}</b></div>
         </div>
         <p class="tw-warn">Nur <b>ein Versuch pro Tag</b>. Sobald du das Tor öffnest, siehst du die Aufgabe und die Zeit läuft. Abbrechen verbraucht den Versuch.${w.boss && t.max < n ? ' Boss-XP zählen über das Tageslimit hinaus.' : ''}</p>
-        ${hard ? '<p class="tw-warn red">⚠ Harte Prüfung: genug trinken, Pausen machen, bei Schmerzen abbrechen.</p>' : ''}
+        ${hard ? '<p class="tw-warn red">⚠ Harte Aufgabe: genug trinken, Pausen machen, bei Schmerzen abbrechen.</p>' : ''}
         ${w.boss && t.max >= n ? `<p class="sub center" style="font-size:12px">Titel „${esc(bossTitle(w.boss))}“ ist bereits deiner.</p>` : ''}
         <div class="row mt"><button class="btn ghost grow" data-a="close">Zurück</button>${btn}</div>
       </div>`);
@@ -217,7 +217,7 @@ const Tower = (() => {
     closeModal(); tab = 'dungeon'; save(); render(); window.scrollTo(0, 0);
     gateIntro(w);
   };
-  // Tor-Animation: Torflügel öffnen sich, dann wird die Prüfung enthüllt
+  // Tor-Animation: Torflügel öffnen sich, dann wird die Aufgabe enthüllt
   function gateIntro(w) {
     const old = document.querySelector('.tw-intro'); if (old) old.remove();
     const d = document.createElement('div');
@@ -230,7 +230,7 @@ const Tower = (() => {
         <div class="tw-ico">${w.boss ? '👑' : w.realm.ico}</div>
         <div class="tw-big">WELT ${w.n}</div>
         <div class="tw-realm">${esc(w.realm.name)} · ${w.boss ? esc('Boss „' + w.boss + '“') : label(w)}</div>
-        <div class="tw-trial">DEINE PRÜFUNG</div>
+        <div class="tw-trial">DEINE AUFGABE</div>
         ${w.parts.map((p, i) => `<div class="tw-p" style="animation-delay:${2.1 + i * 0.35}s">${esc(p)}</div>`).join('')}
         <div class="tw-lim" style="animation-delay:${2.3 + w.parts.length * 0.35}s">⏱ ${limitTxt(w)} · die Zeit läuft</div>
         <button class="btn tw-open block" data-a="towGo" style="animation-delay:${2.5 + w.parts.length * 0.35}s">⚔ LOS!</button>
