@@ -109,7 +109,7 @@ const Review = (() => {
     if (!team.length) return '';
     return `<section class="sys-window">
       <div class="win-title">🛡 MODERATION-TEAM</div>
-      ${team.map(r => `<div class="rv-role"><span><b>${esc(r.name || 'Spieler')}</b>${tag(r.user_id)}</span><span class="sub">${r.guild ? esc(r.guild) : ''}</span></div>`).join('')}
+      ${team.map(r => `<div class="rv-role"><span><b>${esc(r.name || 'Spieler')}</b>${tag(r.user_id)}</span></div>`).join('')}
       <p class="sub center" style="font-size:12px;margin:8px 0 0">Auffällige Einträge (z. B. Stunden ohne Strecke, unrealistisches Tempo) geben erst XP, wenn das Team sie freigibt.</p>
     </section>`;
   }
@@ -174,10 +174,10 @@ const Review = (() => {
     const { data, error } = await sb().rpc('role_list');
     if (error) { toast(Cloud.errText(error), 'red'); return null; }
     return `<div class="win-title">👥 MODS VERWALTEN</div>
-      ${data.map(r => `<div class="rv-role"><span>${r.role === 'admin' ? '👑' : '🛡'} <b>${esc(r.name || '—')}</b> <span class="sub">${r.role === 'admin' ? 'Admin' : 'Mod'}${r.guild ? ' · ' + esc(r.guild) : ''}</span></span>
+      ${data.map(r => `<div class="rv-role"><span>${r.role === 'admin' ? '👑' : '🛡'} <b>${esc(r.name || '—')}</b> <span class="sub">${r.role === 'admin' ? 'Admin' : 'Mod'}</span></span>
         ${r.role === 'mod' ? `<button class="btn sm red" data-a="modSet" data-u="${r.user_id}" data-on="0">Entfernen</button>` : ''}</div>`).join('')}
       <div class="row mt"><input id="modQ" placeholder="Spieler suchen (Name)" style="flex:1"><button class="btn primary" data-a="modSearch">Suchen</button></div>
-      ${results ? (results.length ? results.map(p => `<div class="rv-role"><span><b>${esc(p.name)}</b> <span class="sub">Lv ${p.level}${p.guild ? ' · ' + esc(p.guild) : ''}</span></span>
+      ${results ? (results.length ? results.map(p => `<div class="rv-role"><span><b>${esc(p.name)}</b> <span class="sub">Lv ${p.level}</span></span>
         ${p.role ? `<span class="sub">${p.role === 'admin' ? 'Admin' : 'schon Mod'}</span>` : `<button class="btn sm green" data-a="modSet" data-u="${p.id}" data-on="1">+ Mod</button>`}</div>`).join('') : '<p class="empty">Niemand gefunden.</p>') : ''}
       <div class="row mt"><button class="btn ghost grow" data-a="modOpen">Zurück</button></div>`;
   }
