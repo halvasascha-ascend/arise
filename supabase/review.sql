@@ -139,3 +139,30 @@ revoke all on function public.review_submit(text, jsonb, text[], int), public.re
   public.review_decide(bigint, boolean, text), public.role_list(), public.player_search(text), public.role_set(uuid, boolean) from public, anon;
 grant execute on function public.review_submit(text, jsonb, text[], int), public.review_withdraw(text), public.review_queue(),
   public.review_decide(bigint, boolean, text), public.role_list(), public.player_search(text), public.role_set(uuid, boolean) to authenticated;
+
+-- ---------- Team-Chat (nur Admin/Mods, gildenübergreifend) ----------
+create table if not exists public.mod_messages (
+  id         bigint generated always as identity primary key,
+  user_id    uuid not null references auth.users on delete cascade,
+  body       text not null,
+  created_at timestamptz not null default now()
+);
+alter table public.mod_messages enable row level security;
+revoke all on public.mod_messages from anon, authenticated;
+grant select on public.mod_messages to authenticated;
+drop policy if exists "team_chat_lesen" on public.mod_messages;
+create policy "team_chat_lesen" on public.mod_messages for select to authenticated using (public.my_role() is not null);
+
+create or replace function public.mod_chat_send(p_text text) returns void
+language plpgsql security definer set search_path = public as $$
+declare t text := btrim(coalesce(p_text, ''));
+begin
+  if public.my_role() is null then raise exception 'nur für Admin und Mods'; end if;
+  if t = '' then return; end if;
+  if (select count(*) from public.mod_messages where user_id = auth.uid() and created_at > now() - interval '1 minute') >= 20 then
+    raise exception 'Zu viele Nachrichten – kurz warten';
+  end if;
+  insert into public.mod_messages (user_id, body) values (auth.uid(), left(t, 500));
+end $$;
+revoke all on function public.mod_chat_send(text) from public, anon;
+grant execute on function public.mod_chat_send(text) to authenticated;

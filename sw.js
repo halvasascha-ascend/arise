@@ -1,5 +1,5 @@
 // Service Worker: App-Dateien offline verfügbar machen. Bei Änderungen VERSION erhöhen.
-const VERSION = 'arise-v48';
+const VERSION = 'arise-v49';
 const SHELL = ['./', './index.html', './styles.css', './data.js', './app.js', './cloud.js', './raid.js', './mealscan.js', './guild.js', './duels.js', './finance.js', './tower.js', './review.js', './icons/zenit-tower.jpg', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png'];
 
 self.addEventListener('install', e => {

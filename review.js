@@ -99,6 +99,7 @@ const Review = (() => {
     if (!error && Array.isArray(data)) { team = data; teamAt = Date.now(); }
     return team;
   }
+  const teamName = id => (team.find(t => t.user_id === id) || {}).name || '';
   const roleOf = id => (team.find(t => t.user_id === id) || {}).role || null;
   function tag(id) {
     const r = roleOf(id); if (!r) return '';
@@ -211,5 +212,5 @@ const Review = (() => {
   setInterval(() => { if (!document.hidden) tick(); }, 2 * 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 
-  return { check, hold, withdraw, badge, statusCard, tag, teamHtml, get role() { return role; } };
+  return { check, hold, withdraw, badge, statusCard, tag, teamHtml, teamName, get role() { return role; } };
 })();

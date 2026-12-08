@@ -4,7 +4,9 @@
    Server: supabase/guild2.sql (alle Regeln und Limits werden dort geprüft)
    ============================================================ */
 const Guild = (() => {
-  const READ = 'arise.chatRead', PUSHSEEN = 'arise.pushSeen';
+  const READ = 'arise.chatRead', PUSHSEEN = 'arise.pushSeen', TREAD = 'arise.teamRead';
+  let tmsgs = [], chan = 'gilde';
+  const isTeam = () => typeof Review !== 'undefined' && !!Review.role;
   let msgs = [], code = null, loading = false, requests = [], pending = undefined, lastPoll = 0;
   const ls = (k, v) => { try { if (v === undefined) return +localStorage.getItem(k) || 0; localStorage.setItem(k, String(v)); } catch { return 0; } };
   const sb = () => Cloud.sb, me = () => Cloud.user && Cloud.user.id;
@@ -37,6 +39,7 @@ const Guild = (() => {
           msgs = msgs.concat(add).slice(-150);
           notifyPushes(add);
         }
+        await loadTeam();
         await claimSupport();
         if (isLeader()) { const r = await sb().rpc('guild_requests_list'); requests = r.error ? [] : (r.data || []); } else requests = [];
       }
@@ -51,6 +54,16 @@ const Guild = (() => {
   }
   setInterval(() => { if (!document.hidden) refresh(); }, 8000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(true); });
+
+  /* ---------------- Team-Chat (nur Admin/Mods) ---------------- */
+  async function loadTeam() {
+    if (!isTeam()) { tmsgs = []; if (chan === 'team') chan = 'gilde'; return; }
+    const lastId = tmsgs.length ? tmsgs[tmsgs.length - 1].id : 0;
+    let q = sb().from('mod_messages').select('id,user_id,body,created_at');
+    q = lastId ? q.gt('id', lastId).order('id', { ascending: true }).limit(100) : q.order('id', { ascending: false }).limit(40);
+    const { data, error } = await q;
+    if (!error && data && data.length) tmsgs = tmsgs.concat((lastId ? data : data.reverse()).filter(m => m.id > lastId)).slice(-150);
+  }
 
   /* ---------------- Push-Meldungen an mich ---------------- */
   function notifyPushes(list) {
@@ -83,44 +96,57 @@ const Guild = (() => {
   }
 
   /* ---------------- Ungelesen-Punkt ---------------- */
-  const unread = () => msgs.filter(m => m.id > ls(READ) && m.user_id !== me()).length;
-  function markRead() { if (msgs.length) ls(READ, msgs[msgs.length - 1].id); badge(); }
+  const unreadG = () => msgs.filter(m => m.id > ls(READ) && m.user_id !== me()).length;
+  const unreadT = () => tmsgs.filter(m => m.id > ls(TREAD) && m.user_id !== me()).length;
+  const unread = () => unreadG() + unreadT();
+  function markRead() {
+    const l = chan === 'team' ? tmsgs : msgs;
+    if (l.length) ls(chan === 'team' ? TREAD : READ, l[l.length - 1].id);
+    badge();
+    const d = document.querySelector('.chat-tabs .tdot'); if (d && chan === 'team') d.remove();
+  }
   function badge() {
     const b = document.querySelector('.tabbar button[data-tab="gilde"]'); if (!b) return;
-    const n = tab === 'gilde' ? 0 : unread() + (isLeader() ? requests.length : 0);
+    const n = tab === 'gilde' ? (chan === 'team' ? unreadG() : unreadT()) : unread() + (isLeader() ? requests.length : 0);
     let dot = b.querySelector('.tab-dot');
     if (n && !dot) { dot = document.createElement('span'); dot.className = 'tab-dot'; b.appendChild(dot); }
     if (dot) { if (n) dot.textContent = n > 9 ? '9+' : n; else dot.remove(); }
   }
 
   /* ---------------- Ansicht: Chat ---------------- */
+  const cur = () => chan === 'team' ? tmsgs : msgs;
+  const sig = () => chan + ':' + (cur().length && cur()[cur().length - 1].id);
   function updateChatList() {
     const l = document.getElementById('chatList'); if (!l) return;
     const atBottom = l.scrollHeight - l.scrollTop - l.clientHeight < 60;
     const html = chatRows();
-    if (l.dataset.sig === String(msgs.length && msgs[msgs.length - 1].id)) return;   // nichts Neues
+    if (l.dataset.sig === sig()) return;   // nichts Neues
     l.innerHTML = html || '<p class="empty">Noch keine Nachrichten. Schreib die erste!</p>';
-    l.dataset.sig = String(msgs.length && msgs[msgs.length - 1].id);
+    l.dataset.sig = sig();
     if (atBottom) l.scrollTop = l.scrollHeight;
   }
   function chatRows() {
     let lastDay = '';
-    return msgs.slice(-40).map(m => {
+    const team = chan === 'team';
+    return cur().slice(-40).map(m => {
       const d = dayOf(m.created_at), sep = d !== lastDay ? `<div class="chat-day">${d === dayOf(Date.now()) ? 'Heute' : d}</div>` : '';
       lastDay = d;
-      if (m.kind !== 'chat') return sep + `<div class="chat-sys ${m.kind}">${esc(m.body)} <span>${hm(m.created_at)}</span></div>`;
-      const mine = m.user_id === me(), g = (Cloud.members || []).find(x => x.id === m.user_id) || {};
+      if (!team && m.kind !== 'chat') return sep + `<div class="chat-sys ${m.kind}">${esc(m.body)} <span>${hm(m.created_at)}</span></div>`;
+      const mine = m.user_id === me(), g = (Cloud.members || []).find(x => x.id === m.user_id) || (team ? { name: Review.teamName(m.user_id) } : {});
       return sep + `<div class="chat-msg ${mine ? 'me' : ''}">${mine ? '' : Cloud.avatar(g.avatar_url, g.name || '?', 28)}
         <div class="chat-bubble">${mine ? '' : `<b>${esc(g.name || 'Mitstreiter')}</b>${typeof Review !== 'undefined' ? Review.tag(m.user_id) : ''}`}${esc(m.body)}<span>${hm(m.created_at)}</span></div></div>`;
     }).join('');
   }
   function chatHtml() {
     if (!myGuild()) return '';
-    const rows = chatRows();
-    return `<section class="sys-window">
-      <div class="win-title">💬 GILDEN-CHAT</div>
-      <div class="chat-list" id="chatList" data-sig="${msgs.length && msgs[msgs.length - 1].id}">${rows || '<p class="empty">Noch keine Nachrichten. Schreib die erste!</p>'}</div>
-      <div class="row mt"><input id="chatIn" data-keep="1" class="input grow" maxlength="500" placeholder="Nachricht an die Gilde…" autocomplete="off"><button class="btn primary" data-a="chatSend">Senden</button></div>
+    if (chan === 'team' && !isTeam()) chan = 'gilde';
+    const rows = chatRows(), team = chan === 'team', nT = team ? 0 : unreadT(), nG = team ? unreadG() : 0;
+    return `<section class="sys-window ${team ? 'team-chat' : ''}">
+      <div class="win-title">${team ? '🛡 TEAM-CHAT' : '💬 GILDEN-CHAT'}</div>
+      ${isTeam() ? `<div class="seg chat-tabs"><button class="${team ? '' : 'on'}" data-a="chatChan" data-v="gilde">💬 Gilde${nG ? ` <span class="tdot">${nG}</span>` : ''}</button><button class="${team ? 'on' : ''}" data-a="chatChan" data-v="team">🛡 Team${nT ? ` <span class="tdot">${nT}</span>` : ''}</button></div>
+      ${team ? '<p class="sub center" style="font-size:12px;margin:0 0 6px">Nur Admin und Mods sehen diesen Chat.</p>' : ''}` : ''}
+      <div class="chat-list" id="chatList" data-sig="${sig()}">${rows || '<p class="empty">Noch keine Nachrichten. Schreib die erste!</p>'}</div>
+      <div class="row mt"><input id="chatIn" data-keep="1" class="input grow" maxlength="500" placeholder="${team ? 'Nachricht an das Team…' : 'Nachricht an die Gilde…'}" autocomplete="off"><button class="btn primary" data-a="chatSend">Senden</button></div>
     </section>`;
   }
   function afterRender() {
@@ -130,11 +156,12 @@ const Guild = (() => {
   A.chatSend = async () => {
     const i = $('#chatIn'); const t = (i && i.value || '').trim(); if (!t) return;
     i.value = '';
-    const { error } = await sb().rpc('chat_send', { p_text: t });
+    const { error } = await sb().rpc(chan === 'team' ? 'mod_chat_send' : 'chat_send', { p_text: t });
     if (error) { toast(errMsg(error), 'red'); i.value = t; return; }
     await refresh(true);
     const inp = $('#chatIn'); if (inp) inp.focus({ preventScroll: true });
   };
+  A.chatChan = ({ v }) => { chan = v === 'team' && isTeam() ? 'team' : 'gilde'; render(); };
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'chatIn') { e.preventDefault(); A.chatSend(); } });
   // „Senden“ antippen soll die Tastatur offen lassen (Eingabefeld behält den Fokus)
   const onSendBtn = e => e.target.closest && e.target.closest('[data-a="chatSend"]') && document.activeElement && document.activeElement.id === 'chatIn';
@@ -235,6 +262,6 @@ const Guild = (() => {
       ${isLeader() ? `<div class="row mt"><button class="btn sm ghost grow" data-a="guildTransfer" data-id="${esc(id)}">👑 Zum Führer machen</button><button class="btn sm red grow" data-a="guildKick" data-id="${esc(id)}">Entfernen</button></div>` : ''}`;
   }
 
-  return { refresh, chatHtml, adminHtml, pendingHtml, memberActions, afterRender, request, reset: () => { msgs = []; code = null; requests = []; pending = undefined; } };
+  return { refresh, chatHtml, adminHtml, pendingHtml, memberActions, afterRender, request, reset: () => { msgs = []; tmsgs = []; chan = 'gilde'; code = null; requests = []; pending = undefined; } };
 })();
 render();
