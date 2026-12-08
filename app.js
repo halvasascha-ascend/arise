@@ -369,7 +369,7 @@ function vStatus() {
   const statRow = k => `<div class="stat"><span class="name">${STAT_NAMES[k]}</span><span class="row"><span class="val">${Math.floor(st[k])}</span></span></div>`;
   const unlocked = ACHIEVEMENTS.filter(a => S.achievements[a.id]);
   const locked = ACHIEVEMENTS.filter(a => !S.achievements[a.id]);
-  return (typeof Cloud !== 'undefined' ? Cloud.statusHtml() : '') + backupReminder() + `
+  return (typeof Cloud !== 'undefined' ? Cloud.statusHtml() : '') + (typeof Review !== 'undefined' ? Review.statusCard() : '') + backupReminder() + `
   <section class="sys-window">
     <div class="win-title">STATUS</div>
     <div class="player-head">
@@ -643,10 +643,11 @@ function vDungeon() {
   <section class="sys-window">
     <div class="win-title">ABGESCHLOSSENE DUNGEONS</div>
     ${S.workouts.slice(0, 20).map(w => `<div class="history-item">
-      <div class="row between"><b>${TYPES[w.type].ico} ${esc(w.name)}</b><span class="xp">+${w.xp} XP</span></div>
+      <div class="row between"><b>${TYPES[w.type].ico} ${esc(w.name)}</b><span class="xp">${w.review && w.review.status === 'pending' ? '⏳' : '+' + w.xp + ' XP'}</span></div>
       <div class="sub">${deDate(w.date)} · ${w.duration} Min. · ${INT_LABEL[w.intensity]} · Rang ${dungeonRank(w.xp)}${w.distance ? ` · ${fmt(w.distance, 2)} km` : ''}${w.bosses?.length ? ` · 👑 ${w.bosses.length}` : ''}</div>
       ${w.exercises?.length ? `<div class="sub">${w.exercises.map(e => `${esc(e.name)} ${e.sets.length}×`).join(' · ')}</div>` : ''}
       ${w.notes ? `<div class="sub">„${esc(w.notes)}“</div>` : ''}
+      ${typeof Review !== 'undefined' ? Review.badge(w) : ''}
       <button class="btn sm ghost mt" data-a="delWorkout" data-id="${w.id}">Löschen</button>
     </div>`).join('') || '<p class="empty">Noch keine Dungeons abgeschlossen.</p>'}
   </section>`;
@@ -746,9 +747,16 @@ A.finishWorkout = () => {
   if (d.type === 'cardio') xp += distance * 6;
   xp = Math.round(Math.min(xp, 350) + bosses.length * 40);
   const w = { id: uid(), date: today(), ts: Date.now(), type: d.type, name: d.name.trim() || TYPES[d.type].def, duration, intensity: d.intensity, distance, exercises, notes: d.notes.trim(), xp, bosses };
+  const reasons = typeof Review !== 'undefined' ? Review.check(w, S.workouts.filter(x => x.date === w.date).length) : [];
   S.workouts.unshift(w);
   S.draft = null;
   modalOnClose = null; closeModal();
+  // Krasse Auffälligkeit: keine XP, keine Quest-/Strafzonen-Anrechnung, bis ein Moderator freigibt
+  if (reasons.length) {
+    log(`Dungeon eingereicht: ${w.name} (wartet auf Prüfung)`, '');
+    Review.hold(w, xp, reasons);
+    save(); render(); return;
+  }
 
   // Quest- und Strafquest-Synchronisation
   const synced = [];
@@ -775,7 +783,8 @@ A.finishWorkout = () => {
 };
 A.delWorkout = ({ id }) => confirmBox('Dungeon löschen?', 'Die dafür erhaltenen XP werden wieder abgezogen.', () => {
   const i = S.workouts.findIndex(w => w.id === id); if (i < 0) return;
-  const [w] = S.workouts.splice(i, 1); loseXP(w.xp, `Dungeon gelöscht: ${w.name}`); save(); render();
+  const [w] = S.workouts.splice(i, 1); if (typeof Review !== 'undefined') Review.withdraw(w);
+  if (w.xp) loseXP(w.xp, `Dungeon gelöscht: ${w.name}`); else log(`Dungeon gelöscht: ${w.name}`, ''); save(); render();
 }, 'red');
 
 /* ---------------- View: Versorgung (Ernährung) ---------------- */

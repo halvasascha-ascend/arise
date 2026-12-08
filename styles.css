@@ -489,3 +489,15 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .tower-next{cursor:default}
 .btn.tw-enter{grid-column:1/3;margin-top:10px;padding:14px;font-family:'Orbitron';font-size:16px;letter-spacing:2px;border-radius:8px}
 .tw-go{flex:none;width:30px;height:30px;display:grid;place-items:center;border-radius:6px;background:rgba(176,107,255,.25);border:1px solid rgba(176,107,255,.6);font-size:14px}
+/* ---------- Moderation / Prüfung ---------- */
+.rv-badge{margin-top:6px;font-size:13px;font-weight:700;padding:5px 8px;border-radius:6px}
+.rv-badge.wait{color:var(--gold);background:rgba(255,204,77,.1);border:1px dashed rgba(255,204,77,.5)}
+.rv-badge.no{color:var(--red);background:rgba(255,59,92,.1)}.rv-badge.ok{color:var(--green);background:rgba(61,255,168,.08)}
+.mod-card{cursor:pointer;border-color:rgba(255,204,77,.5)}.mod-card b{font-family:'Orbitron';color:var(--gold);letter-spacing:1px}
+.rv-count{font-size:12px;font-weight:700;padding:2px 9px;border-radius:10px;color:var(--muted);background:rgba(143,163,198,.12)}
+.rv-count.hot{color:#fff;background:var(--red);box-shadow:0 0 12px rgba(255,59,92,.6)}
+.rv-item{padding:10px;margin:8px 0;border:1px solid rgba(255,204,77,.35);border-radius:var(--radius);background:rgba(255,204,77,.04)}
+.rv-what{font-weight:700;margin:4px 0}
+.rv-reasons{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.rv-reasons span{font-size:12px;color:var(--red);background:rgba(255,59,92,.1);padding:2px 7px;border-radius:8px}
+.rv-role{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 2px;border-bottom:1px solid rgba(127,147,184,.15)}
+.rv-done{margin-top:10px}.rv-done summary{cursor:pointer;color:var(--muted);font-size:13px}.rv-done .sub{padding:3px 0}
