@@ -103,6 +103,9 @@ const Tower = (() => {
   const mmss = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return s >= 3600 ? hms(s * 1000) : `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; };
   const preview = n => world(n).xp * (golden() === n ? 2 : 1);   // XP im Zeitlimit
   const hidden = '<span class="tw-hide">? ? ?</span>';
+  // Nur das anstehende Tor (nächste noch nicht bezwungene Welt) zeigt seine Aufgabe
+  const nextN = () => T().max < OPEN ? unlocked() : 0;
+  const partsHtml = w => `<div class="tw-task"><span class="sub">Deine Aufgabe</span>${w.parts.map(p => `<div>⚔ ${esc(p)}</div>`).join('')}</div>`;
 
   /* ---------------- Strafzone versiegelt den Turm ---------------- */
   const sealed = () => !!S.penalty;
@@ -138,9 +141,10 @@ const Tower = (() => {
       ${rest ? `<div class="tower-rest"><b>🔒 Die Tore sind geschlossen</b><span>Dein Versuch für heute ist verbraucht. Die Tore öffnen sich wieder in <b id="towRest">${hms(untilMidnight())}</b>.</span></div>`
         : t.max >= OPEN ? `<p class="sub center" style="margin:8px 0 0">Welt ${OPEN} bezwungen! Die Welten ${OPEN + 1}–100 öffnen sich bald.</p>`
         : `<div class="tower-next" style="--rc:${next.realm.c}"><span class="sub">Nächste Welt</span><b>Welt ${next.n} · ${next.realm.ico} ${label(next)}</b><span class="xp">${next.xp} XP</span>
+          ${partsHtml(next)}
           <button class="btn tw-open tw-enter" data-a="towWorld" data-n="${next.n}">⚔ WELT ${next.n} BETRETEN</button></div>`}
       <div class="row mt"><button class="btn primary grow" data-a="towOpen">🗼 Turm ansehen</button>${t.max && !rest ? `<button class="btn gold grow" data-a="towWorld" data-n="${g}">★ Goldene Welt ${g}</button>` : ''}</div>
-      ${rest ? '' : '<p class="sub center" style="font-size:12px;margin:8px 0 0">1 Versuch pro Tag · die Aufgabe siehst du erst hinter dem Tor.</p>'}
+      ${rest ? '' : '<p class="sub center" style="font-size:12px;margin:8px 0 0">1 Versuch pro Tag · nur die Aufgabe des nächsten Tors ist sichtbar.</p>'}
     </section>`;
   }
   function runCard(run) {
@@ -163,7 +167,7 @@ const Tower = (() => {
     const t = T(), u = unlocked(), g = golden();
     const realmIdx = Math.floor((Math.min(u, OPEN) - 1) / 10);
     let html = `<div class="win-title tower-t">🗼 ZENIT · TURM DER 100 WELTEN</div>
-      <p class="sub center" style="font-size:13px;margin:0 0 8px">Ein Versuch pro Tag. Was hinter einem Tor wartet, erfährst du erst, wenn du es öffnest.</p>
+      <p class="sub center" style="font-size:13px;margin:0 0 8px">Ein Versuch pro Tag. Nur das nächste Tor verrät seine Aufgabe – alle anderen bleiben verborgen.</p>
       ${!usedToday() && !t.run && t.max < OPEN ? `<button class="btn tw-open tw-enter block" style="--rc:${world(u).realm.c}" data-a="towWorld" data-n="${u}">⚔ WELT ${u} BETRETEN</button>` : ''}`;
     REALMS.forEach((r, ri) => {
       const from = ri * 10 + 1, to = from + 9;
@@ -172,7 +176,7 @@ const Tower = (() => {
       if (built) for (let n = from; n <= to; n++) {
         const w = world(n), open = n <= u, done = n <= t.max;
         html += `<div class="tower-w ${open ? '' : 'locked'} ${w.boss ? 'boss' : w.guard ? 'guard' : ''} ${g === n ? 'golden' : ''}" ${open ? `data-a="towWorld" data-n="${n}"` : ''}>
-          <span class="no">${n}</span><span class="grow">${w.boss ? '👑 ' + esc(w.boss) : w.guard ? '🛡 Wächter' : open ? 'Aufgabe' : hidden}</span>
+          <span class="no">${n}</span><span class="grow">${w.boss ? '👑 ' + esc(w.boss) : w.guard ? '🛡 Wächter' : n === nextN() ? esc(w.parts.join(' + ')) : open ? 'Aufgabe' : hidden}</span>
           <span class="xp">${open ? (done ? '✔ ' : '') + w.xp + ' XP' : '🔒'}</span>${open && !usedToday() && !t.run ? '<span class="tw-go">⚔</span>' : ''}</div>`;
       }
       html += '</details>';
@@ -196,8 +200,9 @@ const Tower = (() => {
           <div class="tw-no">${n}</div>
           <div class="tw-word">WELT</div>
           ${w.boss ? `<div class="tw-boss">👑 ${esc(w.boss)}</div>` : ''}
-          <div class="tw-seal">🔒 Aufgabe verborgen</div>
+          ${n === nextN() ? '<div class="tw-seal">👁 Anstehendes Tor</div>' : '<div class="tw-seal">🔒 Aufgabe verborgen</div>'}
         </div>
+        ${n === nextN() ? partsHtml(w) : ''}
         ${gold ? '<div class="tw-gold">★ GOLDENE WELT · 2× XP</div>' : ''}
         <div class="tower-info">
           <div><span class="sub">Zeitlimit</span><b>${limitTxt(w)}</b></div>
@@ -205,7 +210,7 @@ const Tower = (() => {
           <div><span class="sub">Bezwungen</span><b>${t.clears[n] || 0}×</b></div>
           <div><span class="sub">Bestzeit</span><b>${best ? mmss(best) : '—'}</b></div>
         </div>
-        <p class="tw-warn">Nur <b>ein Versuch pro Tag</b>. Sobald du das Tor öffnest, siehst du die Aufgabe und die Zeit läuft. Abbrechen verbraucht den Versuch.${w.boss && t.max < n ? ' Boss-XP zählen über das Tageslimit hinaus.' : ''}</p>
+        <p class="tw-warn">Nur <b>ein Versuch pro Tag</b>. Sobald du das Tor öffnest, läuft die Zeit. Abbrechen verbraucht den Versuch.${w.boss && t.max < n ? ' Boss-XP zählen über das Tageslimit hinaus.' : ''}</p>
         ${hard ? '<p class="tw-warn red">⚠ Harte Aufgabe: genug trinken, Pausen machen, bei Schmerzen abbrechen.</p>' : ''}
         ${w.boss && t.max >= n ? `<p class="sub center" style="font-size:12px">Titel „${esc(bossTitle(w.boss))}“ ist bereits deiner.</p>` : ''}
         <div class="row mt"><button class="btn ghost grow" data-a="close">Zurück</button>${btn}</div>
