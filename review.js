@@ -8,7 +8,7 @@
    ============================================================ */
 const Review = (() => {
   const sb = () => Cloud.sb, me = () => Cloud.user && Cloud.user.id;
-  let role = null, roleAt = 0, queue = null;
+  let role = null, roleAt = 0, queue = null, team = [], teamAt = 0;
 
   /* ---------------- Regeln ---------------- */
   function check(w, todayCount) {
@@ -91,6 +91,28 @@ const Review = (() => {
     if (!error) { role = data ? data.role : null; roleAt = Date.now(); }
     return role;
   }
+  // Rollen sind für alle sichtbar (Abzeichen neben Namen + Team-Liste in der Gilde)
+  async function loadTeam(force) {
+    if (!me()) return team;
+    if (!force && Date.now() - teamAt < 5 * 60000) return team;
+    const { data, error } = await sb().rpc('role_list');
+    if (!error && Array.isArray(data)) { team = data; teamAt = Date.now(); }
+    return team;
+  }
+  const roleOf = id => (team.find(t => t.user_id === id) || {}).role || null;
+  function tag(id) {
+    const r = roleOf(id); if (!r) return '';
+    return r === 'admin' ? ' <span class="role-tag admin" title="Admin – prüft auffällige Einträge">🛡 Admin</span>'
+      : ' <span class="role-tag mod" title="Moderator – prüft auffällige Einträge">🛡 Mod</span>';
+  }
+  function teamHtml() {
+    if (!team.length) return '';
+    return `<section class="sys-window">
+      <div class="win-title">🛡 MODERATION-TEAM</div>
+      ${team.map(r => `<div class="rv-role"><span><b>${esc(r.name || 'Spieler')}</b>${tag(r.user_id)}</span><span class="sub">${r.guild ? esc(r.guild) : ''}</span></div>`).join('')}
+      <p class="sub center" style="font-size:12px;margin:8px 0 0">Auffällige Einträge (z. B. Stunden ohne Strecke, unrealistisches Tempo) geben erst XP, wenn das Team sie freigibt.</p>
+    </section>`;
+  }
   async function loadQueue() {
     const { data, error } = await sb().rpc('review_queue');
     if (error) { toast(Cloud.errText(error), 'red'); return null; }
@@ -172,6 +194,7 @@ const Review = (() => {
       const { error } = await sb().rpc('role_set', { p_user: u, p_mod: add });
       if (error) return toast(Cloud.errText(error), 'red');
       toast(add ? '🛡 Mod hinzugefügt' : 'Mod entfernt', 'gold');
+      await loadTeam(true);
       A.modRoles();
     }, add ? 'gold' : 'red');
   };
@@ -180,13 +203,13 @@ const Review = (() => {
   async function tick() {
     try {
       await pull();
-      const before = role; await loadRole();
-      if (role) { await loadQueue(); render(); } else if (before) render();
+      const before = role, n = team.length; await loadRole(); await loadTeam();
+      if (role) { await loadQueue(); render(); } else if (before || n !== team.length) render();
     } catch { /* offline o. ä. */ }
   }
   setTimeout(tick, 4000);
   setInterval(() => { if (!document.hidden) tick(); }, 2 * 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 
-  return { check, hold, withdraw, badge, statusCard, get role() { return role; } };
+  return { check, hold, withdraw, badge, statusCard, tag, teamHtml, get role() { return role; } };
 })();

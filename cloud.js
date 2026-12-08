@@ -433,7 +433,7 @@ const Cloud = (() => {
         <span class="gpos ${i === 0 ? 'first' : ''}">${i === 0 ? '👑' : i + 1}</span>
         ${avatarHtml(gAv(g), g.name, 56)}
         <div class="grow" style="min-width:0">
-          <div class="gname">${esc(g.name)}${g.id === user.id ? ' <span class="sub" style="font-size:12px">(du)</span>' : ''}${g.id === guildLeader ? ' <span class="lead">👑 Führer</span>' : ''}${g.penalty ? ' <span class="pen">⚠ Strafzone</span>' : ''}</div>
+          <div class="gname">${esc(g.name)}${g.id === user.id ? ' <span class="sub" style="font-size:12px">(du)</span>' : ''}${g.id === guildLeader ? ' <span class="lead">👑 Führer</span>' : ''}${typeof Review !== 'undefined' ? Review.tag(g.id) : ''}${g.penalty ? ' <span class="pen">⚠ Strafzone</span>' : ''}</div>
           ${g.motto ? `<div class="sub mmotto">„${esc(g.motto)}“</div>` : (g.title ? `<div class="sub mmotto">${esc(g.title)}</div>` : '')}
           <div class="mchips"><span class="rank-badge rank-${esc(g.rank)}" style="width:20px;height:20px;font-size:11px">${esc(g.rank)}</span><span>LV ${g.level}</span>${g.streak ? `<span>🔥 ${g.streak}</span>` : ''}<span class="sub">aktiv ${ago(new Date(g.updated_at).getTime())}</span></div>
           ${g.id !== user.id ? `<div class="mact"><button class="btn sm gold" data-a="guildPush" data-id="${esc(g.id)}">Push</button><button class="btn sm" data-a="guildSupport" data-id="${esc(g.id)}">Support</button><button class="btn sm red" data-a="duelNew" data-id="${esc(g.id)}">Duell</button></div>` : ''}
@@ -442,7 +442,7 @@ const Cloud = (() => {
       </div>`).join('') || '<p class="empty">Lade Gilde…</p>'}
       <div class="row mt"><button class="btn sm gold grow" data-a="guildShare">📨 Mitstreiter einladen</button><button class="btn sm ghost" data-a="guildRefresh">⟳ Aktualisieren</button></div>
       <p class="sub center" style="font-size:12px;margin:8px 0 0">💪 Push feuert an · 🤝 Support: deine Wiederholungen zählen bei ihm zur Hälfte</p>
-    </section>` + (typeof Guild !== 'undefined' ? Guild.adminHtml() : '');
+    </section>` + (typeof Guild !== 'undefined' ? Guild.adminHtml() : '') + (typeof Review !== 'undefined' ? Review.teamHtml() : '');
   }
   A.member = ({ id }) => {
     const g = guild.find(x => x.id === id); if (!g) return;
@@ -450,6 +450,7 @@ const Cloud = (() => {
     openModal(`<div class="win-title">${g.id === user.id ? 'DEIN PROFIL' : 'GILDENMITGLIED'}</div>
       <div class="center">${avatarHtml(gAv(g), g.name, 140, 'glow')}
         <div class="pname" style="font-size:22px;margin-top:10px">${esc(g.name)}</div>
+        ${typeof Review !== 'undefined' && Review.tag(g.id) ? `<div style="margin-top:4px">${Review.tag(g.id)}</div>` : ''}
         ${g.title ? `<div style="color:var(--gold);font-weight:700">${esc(g.title)}</div>` : ''}
         ${g.motto ? `<p class="sub" style="font-style:italic;margin:6px 0 0">„${esc(g.motto)}“</p>` : ''}</div>
       <div class="stats mt">
@@ -481,7 +482,7 @@ const Cloud = (() => {
       ${list.map((g, i) => `<div class="guild-row ${g.id === user.id ? 'me' : ''}">
         <span class="gpos ${i === 0 ? 'first' : ''}">${i === 0 ? '👑' : i + 1}</span>
         ${avatarHtml(gAv(g), g.name, 38)}
-        <div class="grow"><div class="gname">${esc(g.name)}${g.penalty ? ' <span title="Strafzone" style="color:var(--red)">⚠</span>' : ''}</div>
+        <div class="grow"><div class="gname">${esc(g.name)}${typeof Review !== 'undefined' ? Review.tag(g.id) : ''}${g.penalty ? ' <span title="Strafzone" style="color:var(--red)">⚠</span>' : ''}</div>
           <div class="sub" style="font-size:12px">${g.title ? esc(g.title) + ' · ' : ''}${g.streak ? `🔥 ${g.streak} · ` : ''}aktiv ${ago(new Date(g.updated_at).getTime())}</div></div>
         <div class="right"><span class="rank-badge rank-${esc(g.rank)}" style="width:24px;height:24px;font-size:12px">${esc(g.rank)}</span>
           <div class="orb" style="font-size:11px;margin-top:3px">LV ${g.level}</div></div>

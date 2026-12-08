@@ -501,3 +501,6 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .rv-reasons{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.rv-reasons span{font-size:12px;color:var(--red);background:rgba(255,59,92,.1);padding:2px 7px;border-radius:8px}
 .rv-role{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 2px;border-bottom:1px solid rgba(127,147,184,.15)}
 .rv-done{margin-top:10px}.rv-done summary{cursor:pointer;color:var(--muted);font-size:13px}.rv-done .sub{padding:3px 0}
+.role-tag{display:inline-block;font-family:'Rajdhani',sans-serif;font-size:11px;font-weight:700;letter-spacing:.5px;padding:1px 7px;border-radius:8px;vertical-align:middle;white-space:nowrap}
+.role-tag.admin{color:#1a1200;background:linear-gradient(90deg,#ffd76a,#ffb43a);box-shadow:0 0 8px rgba(255,204,77,.45)}
+.role-tag.mod{color:#dff3ff;background:rgba(63,182,255,.18);border:1px solid rgba(63,182,255,.6)}

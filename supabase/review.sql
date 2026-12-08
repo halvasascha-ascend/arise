@@ -103,11 +103,11 @@ begin
   where id = p_id;
 end $$;
 
--- Rollenliste (für alle Admins/Mods sichtbar)
+-- Rollenliste (für alle angemeldeten Spieler sichtbar: Abzeichen + Moderation-Team)
 create or replace function public.role_list() returns json
-language plpgsql stable security definer set search_path = public as $$
+language plpgsql stable security definer set search_path = public as $
 begin
-  if public.my_role() is null then raise exception 'keine Berechtigung'; end if;
+  if auth.uid() is null then raise exception 'nicht angemeldet'; end if;
   return coalesce((select json_agg(x order by x.role, x.name) from (
     select a.user_id, a.role, p.name, p.guild, a.added_at from public.app_roles a left join public.profiles p on p.id = a.user_id) x), '[]'::json);
 end $$;
