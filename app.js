@@ -504,7 +504,8 @@ function questRow(q, isExtra) {
           <button class="btn sm ghost" data-a="water" data-v="-250">−0,25</button>
           <button class="btn sm" data-a="water" data-v="250">+0,25 L</button>
           <button class="btn sm" data-a="water" data-v="500">+0,5 L</button>
-          <button class="btn sm ghost" data-a="waterCustom">Eingabe…</button></div>`
+          <button class="btn sm ghost" data-a="waterCustom">Eingabe…</button>
+          ${!done ? '<button class="btn sm green" data-a="waterFull">✔ Fertig</button>' : ''}</div>`
         : q.auto ? `<div class="qbtns sub">${q.auto === 'dungeon' ? 'Hakt sich ab, sobald du heute einen Dungeon abschließt.' : 'Wird automatisch aus „Versorgung“ berechnet.'}</div>` : `
         <div class="qbtns">
           <button class="btn sm ghost" data-a="qAdd" data-id="${q.id}" data-v="${-q.step}">−${fmt(q.step, 2)}</button>
@@ -854,6 +855,8 @@ function waterAdd(ml, k = today()) {
   evaluateQuests(); save(); render();
 }
 A.water = ({ v, k }) => waterAdd(num(v), k || today());
+// Wasser-Quest auf einen Schlag abschließen: fehlende Menge bis zum Tagesziel eintragen
+A.waterFull = () => { const left = Math.round(S.settings.waterGoal * 1000 - (day().water || 0)); if (left > 0) waterAdd(left); };
 A.waterCustom = ({ k }) => numberPrompt('Wasser hinzufügen (ml)', v => waterAdd(v, k || today()));
 
 /* --- Ernährungsziele --- */
