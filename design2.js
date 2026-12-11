@@ -196,12 +196,28 @@ const D2 = (() => {
     boardLoading = true; boardAt = Date.now();
     Cloud.sb.rpc('guild_board').then(({ data, error }) => {
       boardLoading = false; if (error || !Array.isArray(data)) return;
-      board = {}; data.forEach(x => { board[x.user_id] = x.board || []; });
+      board = {}; data.forEach(x => { board[x.user_id] = x.board || fromRaw(x.raw); });
       // Profil offen? Dann Tabelle darin aktualisieren
       const t = document.querySelector('#modalBody .qtab'), id = t && t.dataset.id;
       if (forModal && t && id) t.outerHTML = boardTable(id);
     }, () => { boardLoading = false; });
   }
+  // Ältere App-Version: Liste aus dem Spielstand-Auszug ableiten (gleiche Pflicht-Quest-Auswahl wie questSplit)
+  function fromRaw(r) {
+    if (!r || !Array.isArray(r.quests)) return [];
+    const S0 = S, fl = r.flags || {};
+    let core = [];
+    try {
+      S = { ...S0, settings: { ...S0.settings, quests: r.quests, protein: +r.protein || S0.settings.protein, waterGoal: +r.waterGoal || S0.settings.waterGoal, extraMode: !!r.extraMode } };
+      core = questSplit().core;
+    } catch { core = []; } finally { S = S0; }
+    return core.slice(0, 12).map(q => {
+      const done = !!fl['q_' + q.id];
+      const p = q.auto === 'water' ? (+r.water || 0) / 1000 : q.auto === 'dungeon' ? +r.dungeons || 0 : q.auto === 'protein' ? (done ? +q.target : 0) : +((r.q || {})[q.id]) || 0;
+      return { n: String(q.name || ''), p, t: +q.target || 1, d: done };
+    });
+  }
+
   // Kleine Detail-Tabelle im Mitglieder-Profil: heutige Tagesquests mit Stand
   function boardTable(id) {
     let list = board[id];
