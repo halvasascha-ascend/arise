@@ -575,3 +575,4 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .t-lock{opacity:.6}
 .t-firsts{margin-top:8px}
 .modal-win{overflow-x:hidden}
+.t-one{display:inline-block;font-family:'Orbitron',serif;font-weight:900;font-size:.78em;line-height:1;padding:2px 4px 2px 5px;margin-right:5px;border:1px solid #3dffa8;border-radius:3px;color:#3dffa8;background:rgba(61,255,168,.12);letter-spacing:.04em;vertical-align:1px;text-shadow:0 0 6px rgba(61,255,168,.6)}

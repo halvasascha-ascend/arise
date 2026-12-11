@@ -129,7 +129,7 @@ const Titles = (() => {
 
   /* ---------------- Ansicht ---------------- */
   function chip(t, eq) { return chipX(t, eq); }
-  const chipX = (t, eq) => { const r = RAR(t.rar); return `<span class="tchip ${eq ? 'eq' : ''}" style="--rc:${r.c}" data-a="setTitle" data-t="${esc(t.title)}" title="${esc(r.n + ' · ' + (t.desc || ''))}">${t.badge ? esc(t.badge) + ' ' : ''}${t.first ? '🌍 ' : ''}${esc(t.title)}</span>`; };
+  const chipX = (t, eq) => { const r = RAR(t.rar); return `<span class="tchip ${eq ? 'eq' : ''}" style="--rc:${r.c}" data-a="setTitle" data-t="${esc(t.title)}" title="${esc(r.n + ' · ' + (t.desc || ''))}">${t.badge ? esc(t.badge) + ' ' : ''}${t.first ? '<span class="t-one">I.</span>' : ''}${esc(t.title)}</span>`; };
   function statusCard() {
     load(); validate();
     const own = owned(), total = ACHIEVEMENTS.length, n = own.filter(t => !t.id.includes(':') && !t.id.startsWith('crown_')).length;
@@ -155,8 +155,8 @@ const Titles = (() => {
       const has = !!S.achievements[a.id], f = firsts[a.id], first = has && f && f.user_id === me(), r = RAR(first ? 'first' : a.rar || 'common');
       const prog = !has && !a.hide && a.val && a.n ? `<span class="t-prog">${fmt(Math.min(a.val(S), a.n))} / ${fmt(a.n)}</span>` : '';
       return `<div class="t-row ${has ? 'on' : ''} ${a.master ? 'master' : ''}" style="--rc:${r.c}" ${has ? `data-a="setTitle" data-t="${esc(a.title)}"` : ''}>
-        <div class="grow"><b>${a.master ? '👑 ' : ''}${first ? '🌍 ' : ''}${esc(a.title)}</b> <span class="t-rar">${r.n}</span>
-        <div class="sub">${esc(a.desc)}${f ? ` · <span class="t-first">🌍 Erster der Welt: ${esc(f.name || '—')}</span>` : ''}</div></div>
+        <div class="grow"><b>${a.master ? '👑 ' : ''}${first ? '<span class="t-one">I.</span>' : ''}${esc(a.title)}</b> <span class="t-rar">${r.n}</span>
+        <div class="sub">${esc(a.desc)}${f ? ` · <span class="t-first"><span class="t-one">I.</span> Erster der Welt: ${esc(f.name || '—')}</span>` : ''}</div></div>
         ${has ? (S.player.title === a.title ? '<span class="t-eq">ausgerüstet</span>' : '<span class="t-ok">✔</span>') : prog || '<span class="t-lock">🔒</span>'}</div>`;
     };
     return `<details class="t-col" ${got && got < items.length ? 'open' : ''}><summary><span>${ico} <b>${name}</b></span><span class="sub">${got} / ${items.length}</span></summary>
@@ -208,7 +208,7 @@ const Titles = (() => {
   function firstsHtml(uid) {
     const mine = Object.values(firsts).filter(f => f.user_id === uid).map(f => ACHIEVEMENTS.find(a => a.id === f.id)).filter(Boolean);
     if (!mine.length) return '';
-    return `<div class="t-firsts"><div class="sub" style="font-size:12px;letter-spacing:.08em">🌍 ERSTER DER WELT</div><div class="tchips" style="justify-content:center">${mine.map(a => chip({ title: a.title, rar: 'first', desc: a.desc, first: true })).join('')}</div></div>`;
+    return `<div class="t-firsts"><div class="sub" style="font-size:12px;letter-spacing:.08em"><span class="t-one">I.</span> ERSTER DER WELT</div><div class="tchips" style="justify-content:center">${mine.map(a => chip({ title: a.title, rar: 'first', desc: a.desc, first: true })).join('')}</div></div>`;
   }
   const firstOf = title => { const a = ACHIEVEMENTS.find(x => x.title === title); return a && firsts[a.id] ? firsts[a.id].user_id : null; };
 

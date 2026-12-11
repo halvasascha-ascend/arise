@@ -415,7 +415,7 @@ function vStatus() {
       <div class="kv">
         ${cloud ? '' : `<b>NAME</b><span>${esc(P.name || '—')}</span>`}
         <b>RANG</b><span>${rankOf(P.level)}-Rang Jäger</span>
-        <b>TITEL</b><span${(() => { const r = P.title && typeof Titles !== 'undefined' && Titles.rarityOf(P.title); return r ? ` style="color:${r.c};font-weight:600"` : ''; })()}>${esc(P.title || '—')}</span>
+        <b>TITEL</b><span${(() => { const r = P.title && typeof Titles !== 'undefined' && Titles.rarityOf(P.title); return r ? ` style="color:${r.c};font-weight:600"` : ''; })()}>${P.title && typeof Titles !== 'undefined' && typeof Cloud !== 'undefined' && Cloud.user && Titles.firstOf(P.title) === Cloud.user.id ? '<span class="t-one">I.</span>' : ''}${esc(P.title || '—')}</span>
         <b>SERIE</b><span>${S.stats.streak} Tage${S.stats.streak >= 3 ? ' 🔥' : ''}</span>
         ${headStats()}
       </div>

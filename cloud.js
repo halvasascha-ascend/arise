@@ -466,7 +466,7 @@ const Cloud = (() => {
       <div class="center">${avatarHtml(gAv(g), g.name, 140, 'glow')}
         <div class="pname" style="font-size:22px;margin-top:10px">${esc(g.name)}</div>
         ${typeof Review !== 'undefined' && Review.tag(g.id) ? `<div style="margin-top:4px">${Review.tag(g.id)}</div>` : ''}
-        ${g.title ? `<div style="color:var(--gold);font-weight:700">${typeof Titles !== 'undefined' && Titles.firstOf(g.title) === g.id ? '🌍 ' : ''}${esc(g.title)}</div>` : ''}
+        ${g.title ? `<div style="color:var(--gold);font-weight:700">${typeof Titles !== 'undefined' && Titles.firstOf(g.title) === g.id ? '<span class="t-one">I.</span>' : ''}${esc(g.title)}</div>` : ''}
         ${typeof Titles !== 'undefined' ? Titles.firstsHtml(g.id) : ''}
         ${g.motto ? `<p class="sub" style="font-style:italic;margin:6px 0 0">„${esc(g.motto)}“</p>` : ''}</div>
       <div class="stats mt">
