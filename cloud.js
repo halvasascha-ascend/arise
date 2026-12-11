@@ -189,7 +189,11 @@ const Cloud = (() => {
     };
     if (S.profile && S.profile.avatarUrl) row.avatar_url = S.profile.avatarUrl;
     else if (S.profile && S.profile.avatarUrl === '') row.avatar_url = null;
-    const { data, error } = await sb.from('profiles').upsert(row).select().single();
+    // Spielwerte prüft der Server (profile_sync, supabase/fix_security_2026-12.sql); direkt änderbar sind nur Name, Motto, Bild, Titel.
+    let { data, error } = await sb.rpc('profile_sync', { p: row });
+    if (error && /PGRST202|42883|profile_sync/.test((error.code || '') + ' ' + (error.message || ''))) {
+      ({ data, error } = await sb.from('profiles').upsert(row).select().single());   // Server noch ohne Sicherheits-Update
+    }
     if (error) throw error;
     profile = data;
     const me = guild.find(g => g.id === user.id); if (me) Object.assign(me, data);
@@ -297,14 +301,22 @@ const Cloud = (() => {
     const b = crypto.getRandomValues(new Uint8Array(24));
     return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   }
+  // Der Server speichert nur einen Hash des Schlüssels. Den Klartext kennt nur das Gerät, das ihn erstellt hat.
+  // stepToken: null = noch nicht geladen, false = kein Schlüssel, '' = Schlüssel vorhanden, aber nicht auf diesem Gerät
+  const tokenKey = () => 'arise.stepToken.' + user.id;
   async function loadToken() {
-    const { data } = await sb.from('step_tokens').select('token').eq('user_id', user.id).maybeSingle();
-    stepToken = data ? data.token : null; return stepToken;
+    const { data, error } = await sb.from('step_tokens').select('*').eq('user_id', user.id).maybeSingle();
+    if (error) { stepToken = null; return null; }
+    if (data && data.token) { try { localStorage.setItem(tokenKey(), data.token); } catch { /* voll */ } }   // vor dem Update: Klartext einmal übernehmen
+    let local = null; try { local = localStorage.getItem(tokenKey()); } catch { /* egal */ }
+    stepToken = !data ? false : (data.token || local || '');
+    return stepToken;
   }
   A.healthNewToken = async () => {
     const token = newToken();
     const { error } = await sb.from('step_tokens').upsert({ user_id: user.id, token });
     if (error) return toast(errText(error), 'red');
+    try { localStorage.setItem(tokenKey(), token); } catch { /* voll */ }
     stepToken = token; toast('Neuer Schlüssel erstellt'); healthModal();
   };
   A.healthCopy = async ({ v }) => {
@@ -347,6 +359,10 @@ const Cloud = (() => {
         <p class="sub" style="margin-top:4px">Kurzbefehle → unten <b>Automation</b> → <b>＋</b> oben rechts (oder in der Mitte <b>„Neue Automation“</b>) → <b>Tageszeit</b> → z. B. <b>21:00</b> → <b>Sofort ausführen</b> → <b>Weiter</b> → <b>ARISE Schritte</b>. Wiederholen für weitere Uhrzeiten (z. B. 12:00, 18:00, 23:30).</p>
         <p class="sub" style="font-size:13px">Tipp: Wer den Kurzbefehl gebaut hat, kann ihn per iCloud-Link an Mitstreiter schicken. Jeder ersetzt nur ② durch seinen eigenen Schlüssel.</p>
         ${isIOS ? '<button class="btn primary block mt" data-a="healthRun">▶ Kurzbefehl jetzt starten &amp; Schritte holen</button>' : ''}
+        <div class="row mt"><button class="btn primary grow" data-a="healthSync">⟳ Jetzt abrufen</button><button class="btn sm ghost" data-a="healthNewToken">Neuer Schlüssel</button></div>`
+      : stepToken === '' ? `
+        <p class="sub" style="font-size:13px">🔒 Dein Schlüssel ist eingerichtet. Aus Sicherheitsgründen speichert ARISE nur einen Prüfwert (Hash) davon. Den Schlüssel selbst siehst du nur auf dem Gerät, auf dem er erstellt wurde. Dein Kurzbefehl funktioniert weiter.</p>
+        <p class="sub" style="font-size:13px">Neuen Kurzbefehl einrichten? Dann „Neuer Schlüssel“ – der alte Schlüssel gilt danach nicht mehr.</p>
         <div class="row mt"><button class="btn primary grow" data-a="healthSync">⟳ Jetzt abrufen</button><button class="btn sm ghost" data-a="healthNewToken">Neuer Schlüssel</button></div>`
       : `<button class="btn primary block" data-a="healthNewToken">🔑 Schlüssel erstellen &amp; einrichten</button>`}
       <p class="sub" style="font-size:12px;margin-top:10px">Android: Health Connect lässt sich von Web-Apps nicht abfragen. Dort Schritte bitte weiter von Hand eintragen.</p>

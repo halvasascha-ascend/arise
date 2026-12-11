@@ -12,7 +12,9 @@ begin
     (u1, u1 || '@test.invalid', now() - interval '20 days', 'authenticated', 'authenticated'),
     (u2, u2 || '@test.invalid', now() - interval '20 days', 'authenticated', 'authenticated'),
     (u3, u3 || '@test.invalid', now() - interval '20 days', 'authenticated', 'authenticated');
+  perform set_config('arise.allow_join', '1', true);   -- Testvorbereitung: mehrere Mitglieder direkt anlegen
   insert into public.profiles (id, name, guild, total_xp) values (u1, 'Eins', g, 2000), (u2, 'Zwei', g, 3000), (u3, 'Drei', null, 5000);
+  perform set_config('arise.allow_join', '', true);
 
   -- ── 1. Herausfordern: Einsatz-Grenzen ──
   perform set_config(claim, json_build_object('sub', u1, 'role', 'authenticated')::text, true);
@@ -64,7 +66,7 @@ begin
   perform set_config(claim, json_build_object('sub', u1, 'role', 'authenticated')::text, true);
   res := public.duel_challenge(u2, 'workouts', 'race', 0, 14, 20);
   did := (res->>'id')::bigint;
-  update public.duels set created_at = now() - interval '25 hours' where id = did;
+  update public.duels set created_at = now() - interval '25 hours', proposed_at = now() - interval '25 hours' where id = did;
   res := public.duels_list();
   assert (select status from public.duels where id = did) = 'expired', '5a: Herausforderung muss verfallen';
 

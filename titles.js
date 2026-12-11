@@ -93,9 +93,10 @@ const Titles = (() => {
       let holder = null;
       if (key === 'guild') {
         const g = [...(d.guilds || [])].sort((a, b) => b.total_xp - a.total_xp)[0];
-        if (g) holder = { name: g.name, mine: !!(mine && mine.guild === g.code), guild: true };
+        if (g) holder = { name: g.name, mine: !!(mine && (mine.guild_id || mine.guild) && (mine.guild_id || mine.guild) === (g.id || g.code)), guild: true };
       } else {
-        const pool = ownGuild ? (mine && mine.guild ? d.players.filter(p => p.guild === mine.guild) : []) : d.players;
+        const gid = p => (p && (p.guild_id || p.guild)) || null;
+        const pool = ownGuild ? (gid(mine) ? d.players.filter(p => gid(p) === gid(mine)) : []) : d.players;
         const top = [...pool].sort((a, b) => (+b[key] || 0) - (+a[key] || 0) || b.total_xp - a.total_xp)[0];
         if (top && (+top[key] || 0) > 0 && !(ownGuild && pool.length < 2)) holder = { name: top.name, mine: top.id === me(), val: +top[key] };
       }

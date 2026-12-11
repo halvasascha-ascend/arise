@@ -17,7 +17,9 @@ begin
     (u1, u1 || '@test.invalid', now() - interval '10 days', 'authenticated', 'authenticated'),
     (u2, u2 || '@test.invalid', now() - interval '10 days', 'authenticated', 'authenticated'),
     (u3, u3 || '@test.invalid', now(), 'authenticated', 'authenticated');
+  perform set_config('arise.allow_join', '1', true);   -- Testvorbereitung: mehrere Mitglieder direkt anlegen
   insert into public.profiles (id, name, guild) values (u1, 'Test1', g), (u2, 'Test2', g), (u3, 'Test3', g);
+  perform set_config('arise.allow_join', '', true);
 
   -- ── 1. Spawn am Wochenanfang + HP-Skalierung (nur aktive Mitglieder) ──
   perform set_config('request.jwt.claims', json_build_object('sub', u1, 'role', 'authenticated')::text, true);

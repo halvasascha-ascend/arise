@@ -183,15 +183,7 @@ begin
   d := coalesce(p_day, (now() at time zone 'Europe/Berlin')::date);
   if d < current_date - 2 or d > current_date + 1 then raise exception 'Ungültiges Datum'; end if;
   raw := regexp_replace(coalesce(p_steps, '0'), '[^0-9.,]', '', 'g');
-  raw := regexp_replace(raw, '[.,][0-9]{1,2}
-  s := greatest(0, least(coalesce(nullif(raw, '')::bigint, 0), 200000))::int;
-  insert into public.step_logs (user_id, day, steps, updated_at) values (uid, d, s, now())
-  on conflict (user_id, day) do update set steps = greatest(public.step_logs.steps, excluded.steps), updated_at = now();
-  return json_build_object('ok', true, 'tag', d, 'schritte', s);
-end $$;
-revoke all on function public.report_steps(text, text, date) from public;
-grant execute on function public.report_steps(text, text, date) to anon, authenticated;
-, '');   -- Nachkommastellen (1–2 Ziffern) weg
+  raw := regexp_replace(raw, '[.,][0-9]{1,2}$', '');   -- Nachkommastellen (1–2 Ziffern) weg
   raw := regexp_replace(raw, '[.,]', '', 'g');          -- Tausendertrennzeichen weg
   s := greatest(0, least(coalesce(nullif(raw, '')::bigint, 0), 200000))::int;
   insert into public.step_logs (user_id, day, steps, updated_at) values (uid, d, s, now())

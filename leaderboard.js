@@ -31,6 +31,8 @@ const Ranking = (() => {
     ['raids_won', '🐉 Raids besiegt', g => `${g.raids_won}`],
     ['raid_dmg', '💥 Raid-Schaden', g => `${fmt(g.raid_dmg)}`]
   ];
+  // Gilden-Codes liefert der Server nur für die eigene Gilde; verglichen wird über die neutrale ID
+  const gidP = p => (p && (p.guild_id || p.guild)) || null, gidG = g => (g && (g.id || g.code)) || null;
   // Gleichstand: Gesamt-XP entscheidet
   const sorted = (list, key) => [...list].sort((a, b) => (+b[key] || 0) - (+a[key] || 0) || (+b.total_xp || 0) - (+a.total_xp || 0));
 
@@ -52,12 +54,12 @@ const Ranking = (() => {
     if (!data || !me()) return null;
     const all = sorted(data.players, 'total_xp'), i = all.findIndex(p => p.id === me());
     if (i < 0) return null;
-    const mine = all[i], guild = mine.guild ? all.filter(p => p.guild === mine.guild) : [];
+    const mine = all[i], guild = gidP(mine) ? all.filter(p => gidP(p) === gidP(mine)) : [];
     const gs = sorted(data.guilds, 'total_xp');
     return {
       global: i + 1, of: all.length,
       inGuild: guild.length ? guild.findIndex(p => p.id === me()) + 1 : 0, guildSize: guild.length,
-      guildPos: mine.guild ? gs.findIndex(g => g.code === mine.guild) + 1 : 0, guilds: gs.length
+      guildPos: gidP(mine) ? gs.findIndex(g => gidG(g) === gidP(mine)) + 1 : 0, guilds: gs.length
     };
   }
 
@@ -94,9 +96,9 @@ const Ranking = (() => {
     const [, , val] = P_SORTS.find(s => s[0] === sortP);
     const mine = data.players.find(p => p.id === me());
     let list = sorted(data.players, sortP);
-    if (scope === 'guild' && mine && mine.guild) list = list.filter(p => p.guild === mine.guild);
+    if (scope === 'guild' && gidP(mine)) list = list.filter(p => gidP(p) === gidP(mine));
     const pos = list.findIndex(p => p.id === me()) + 1;
-    return `${mine && mine.guild ? `<div class="seg" style="margin:0 0 8px"><button class="${scope === 'all' ? 'on' : ''}" data-a="rankScope" data-v="all">🌍 Alle</button><button class="${scope === 'guild' ? 'on' : ''}" data-a="rankScope" data-v="guild">🛡 Meine Gilde</button></div>` : ''}
+    return `${gidP(mine) ? `<div class="seg" style="margin:0 0 8px"><button class="${scope === 'all' ? 'on' : ''}" data-a="rankScope" data-v="all">🌍 Alle</button><button class="${scope === 'guild' ? 'on' : ''}" data-a="rankScope" data-v="guild">🛡 Meine Gilde</button></div>` : ''}
       ${chips(P_SORTS, sortP, 'rankSort')}
       ${pos ? `<p class="center rk-me">Dein Platz: <b>#${pos}</b> von ${list.length}</p>` : ''}
       <div class="rk-list">${list.map((p, i) => `<div class="rk-row ${p.id === me() ? 'me' : ''}">
@@ -109,11 +111,11 @@ const Ranking = (() => {
   }
   function guildsHtml() {
     const [, , val] = G_SORTS.find(s => s[0] === sortG);
-    const mine = (data.players.find(p => p.id === me()) || {}).guild;
+    const mine = gidP(data.players.find(p => p.id === me()));
     const list = sorted(data.guilds, sortG);
     return `${chips(G_SORTS, sortG, 'rankSortG')}
       ${list.length < 2 ? '<p class="sub center" style="font-size:13px">Bisher gibt es nur eine Gilde. Sobald weitere dazukommen, tretet ihr hier gegeneinander an.</p>' : ''}
-      <div class="rk-list">${list.map((g, i) => `<div class="rk-row ${g.code === mine ? 'me' : ''}">
+      <div class="rk-list">${list.map((g, i) => `<div class="rk-row ${mine && gidG(g) === mine ? 'me' : ''}">
         <span class="gpos ${i === 0 ? 'first' : ''}">${i === 0 ? '👑' : i + 1}</span>
         <div class="grow" style="min-width:0"><div class="rk-name">⚔ ${esc(g.name)}</div>
           <div class="sub rk-sub">${g.members} Mitglied${g.members == 1 ? '' : 'er'} · Ø LV ${fmt(+g.avg_level, 1)}${g.tower_max ? ' · 🗼 ' + g.tower_max : ''}</div></div>

@@ -105,7 +105,7 @@ end $$;
 
 -- Rollenliste (für alle angemeldeten Spieler sichtbar: Abzeichen + Moderation-Team)
 create or replace function public.role_list() returns json
-language plpgsql stable security definer set search_path = public as $
+language plpgsql stable security definer set search_path = public as $$
 begin
   if auth.uid() is null then raise exception 'nicht angemeldet'; end if;
   return coalesce((select json_agg(x order by x.role, x.name) from (

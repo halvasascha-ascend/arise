@@ -13,7 +13,9 @@ const PUBLISHABLE_KEY = "sb_publishable_USZg0jiCPQRbXQY1OkgDEQ_H3z2Tbys";
 const MAX_IMAGE_BYTES = 3_000_000; // Base64-Länge; die App schickt ~150–400 KB
 
 const CORS = {
-  "Access-Control-Allow-Origin": "*",
+  // Nur die echte App darf die Funktion aus dem Browser aufrufen (statt "*")
+  "Access-Control-Allow-Origin": "https://halvasascha-ascend.github.io",
+  "Vary": "Origin",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };

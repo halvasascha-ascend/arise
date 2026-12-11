@@ -211,6 +211,7 @@ const Guild = (() => {
   async function request(codeIn) {
     const { data, error } = await sb().rpc('guild_request', { p_code: codeIn });
     if (error) throw new Error(errMsg(error));
+    if (data && data.status === 'error') throw new Error(data.message || 'Anfrage nicht möglich');   // z. B. Tageslimit, unbekannter Code
     return data;
   }
   A.guildCancelRequest = async () => { await sb().rpc('guild_cancel_request'); pending = null; toast('Anfrage zurückgezogen.'); render(); };
