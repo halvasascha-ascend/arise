@@ -33,14 +33,20 @@ const Cloud = (() => {
   };
 
   /* ---------------- Start & Anmeldestatus ---------------- */
+  // Passwort-Reset: Link aus der Mail führt mit type=recovery zurück in die App
+  let recovery = false, recoveryDone = null;
   function init() {
     if (!configured()) return;
+    const back = location.hash + '&' + location.search;
+    recovery = /type=recovery/.test(back);
+    const linkErr = /error_code=([^&]+)/.exec(back);
+    if (linkErr) setTimeout(() => linkErrorModal(decodeURIComponent(linkErr[1])), 300);
     sb = window.supabase.createClient(CLOUD_URL, CLOUD_KEY, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'arise.auth' }
     });
     sb.auth.onAuthStateChange((event, session) => {
       // Keine Supabase-Aufrufe direkt im Callback (Deadlock-Gefahr) → setTimeout
-      if (event === 'PASSWORD_RECOVERY') setTimeout(newPasswordModal, 0);
+      if (event === 'PASSWORD_RECOVERY') { recovery = true; if (user) setTimeout(newPasswordModal, 0); }
       const u = session ? session.user : null;
       if ((u && u.id) !== (user && user.id)) {
         user = u;
@@ -58,6 +64,8 @@ const Cloud = (() => {
 
   async function afterLogin() {
     status = 'syncing'; chip();
+    // Erst das neue Passwort setzen lassen – sonst überdecken andere Fenster (Spielstand, Name) die Eingabe
+    if (recovery) await new Promise(res => { recoveryDone = res; newPasswordModal(); });
     try {
       await loadProfile();
       await reconcile();
@@ -627,17 +635,34 @@ const Cloud = (() => {
     msg(error ? errText(error) : 'Link zum Zurücksetzen wurde an deine E-Mail gesendet.', error ? 'red' : 'green');
   };
   function newPasswordModal() {
+    if (document.getElementById('npPw')) return;
     openModal(`<div class="win-title">NEUES PASSWORT</div>
+      <p class="center sub" style="margin-top:0">Du bist über den Link aus der E-Mail angemeldet. Lege jetzt dein neues Passwort fest.</p>
       <label class="lbl">Neues Passwort (mind. 6 Zeichen)</label><input id="npPw" class="input" type="password" autocomplete="new-password">
+      <label class="lbl">Passwort wiederholen</label><input id="npPw2" class="input" type="password" autocomplete="new-password">
       <p id="auMsg" class="center" style="min-height:20px"></p>
-      <button class="btn primary block" data-a="pwSave">Speichern</button>`);
+      <button class="btn primary block" data-a="pwSave">Passwort speichern</button>`);
+    modalOnClose = () => { if (recovery) setTimeout(newPasswordModal, 0); };   // nicht versehentlich wegklicken
+    setTimeout(() => { const i = $('#npPw'); if (i) i.focus(); }, 50);
   }
   A.pwSave = async () => {
-    const password = $('#npPw').value; if (password.length < 6) return msg('Mindestens 6 Zeichen.', 'red');
+    const password = $('#npPw').value, again = $('#npPw2') ? $('#npPw2').value : password;
+    if (password.length < 6) return msg('Mindestens 6 Zeichen.', 'red');
+    if (password !== again) return msg('Die beiden Passwörter sind nicht gleich.', 'red');
     const { error } = await sb.auth.updateUser({ password });
     if (error) return msg(errText(error), 'red');
-    closeModal(); toast('Passwort geändert ✔');
+    recovery = false; modalOnClose = null; closeModal(); toast('Passwort geändert ✔');
+    history.replaceState(null, '', APP_URL);
+    if (recoveryDone) { const r = recoveryDone; recoveryDone = null; r(); }
   };
+  function linkErrorModal(code) {
+    history.replaceState(null, '', APP_URL);
+    const expired = /expired|otp/i.test(code);
+    openModal(`<div class="win-title">LINK UNGÜLTIG</div>
+      <p class="center">${expired ? 'Der Link aus der E-Mail ist abgelaufen oder wurde schon benutzt.' : 'Der Link aus der E-Mail hat nicht funktioniert.'}</p>
+      <p class="center sub">Fordere unter „Anmelden“ → „Passwort vergessen“ einen neuen Link an und öffne ihn gleich. Jeder Link funktioniert nur einmal.</p>
+      <button class="btn primary block" data-a="close">OK</button>`);
+  }
   A.signOut = () => confirmBox('Abmelden?', 'Dein Spielstand bleibt in der Cloud. Auf diesem Gerät bleibt eine Kopie, bis sich jemand anderes anmeldet.', async () => {
     if (S.cloud && S.cloud.dirty) await push();
     await sb.auth.signOut();
