@@ -200,6 +200,18 @@ const Raid = (() => {
     render();
   };
 
+  /* ---------------- Design 2: Schaden & Kampfverlauf zum Aufklappen ---------------- */
+  function fightD2(r, rank, feed, me) {
+    const top = rank.length ? rank[0].damage || 1 : 1, total = rank.reduce((a, x) => a + (x.damage || 0), 0);
+    const roleCls = id => typeof Review !== 'undefined' && Review.roleCls ? Review.roleCls(id) : '';
+    return `<details class="acc raid-more"><summary><span class="tile"><svg class="ic" viewBox="0 0 24 24"><use href="#i-swords"/></svg></span><div class="grow"><div class="qn">Schaden &amp; Kampfverlauf</div><div class="qp">${rank.length} Kämpfer · ${fmt(total)} Schaden</div></div><svg class="ic chev" viewBox="0 0 24 24"><use href="#i-chev"/></svg></summary>
+      <div class="body">
+      ${rank.length ? rank.map((x, i) => `<div class="dmg ${x.user_id === me ? 'me' : ''}"><span class="pos">${i + 1}</span>${Cloud.avatar(x.user_id === me ? (Cloud.myAvatar() || x.avatar_url) : x.avatar_url, x.name, 30, roleCls(x.user_id))}<div class="grow"><div class="row between"><span class="dn">${esc(x.name || 'Spieler')}${typeof Review !== 'undefined' ? Review.tag(x.user_id) : ''}</span><b>${fmt(x.damage)}</b></div><div class="dbar"><i style="width:${Math.max(2, (x.damage || 0) / top * 100).toFixed(1)}%"></i></div></div></div>`).join('')
+        : '<p class="empty" style="padding:8px">Noch kein Treffer. Wer schlägt zuerst zu?</p>'}
+      ${feed.length ? `<h3 class="raid-h">KAMPFVERLAUF</h3>${feed.slice(0, 12).map(f => `<div class="feed"><span class="ft">${Cloud.ago(new Date(f.created_at).getTime())}</span><span class="grow"><b>${esc(f.name || 'Spieler')}</b> trifft mit „${esc(qName(f.quest_key))}“${motto(r) && f.quest_key === r.motto.key ? ' <span class="motto-t">Motto</span>' : ''}</span><span class="fd">−${f.damage}</span></div>`).join('')}` : ''}
+      </div></details>`;
+  }
+
   /* ---------------- Ansicht: Gilde-Reiter ---------------- */
   function html() {
     if (!ready()) return '';
@@ -235,10 +247,11 @@ const Raid = (() => {
       </div>` : ''}
       ${cur.first_day ? '<p class="raid-note">Deine ersten Quests starten morgen – dann kannst du in den Kampf einsteigen.</p>'
         : r.status === 'active' ? `<p class="raid-note">Jede erledigte Tagesquest = <b>Treffer</b>, alle Quests = <b>Bonus-Treffer</b>.${S.penalty ? ' <span style="color:var(--red)">Strafzone: halber Schaden.</span>' : ''}</p>` : ''}
+      ${typeof D2 !== 'undefined' && D2.on() ? fightD2(r, rank, feed, me) : `
       <h3 class="raid-h">SCHADENS-RANGLISTE</h3>
       ${rank.length ? rank.map((x, i) => `<div class="raid-rank ${x.user_id === me ? 'me' : ''}"><span class="gpos ${i === 0 ? 'first' : ''}">${i === 0 ? '👑' : i + 1}</span>${Cloud.avatar(x.user_id === me ? (Cloud.myAvatar() || x.avatar_url) : x.avatar_url, x.name, 34)}<span class="grow">${esc(x.name || 'Spieler')}${typeof Review !== 'undefined' ? Review.tag(x.user_id) : ''}</span><b class="orb">${fmt(x.damage)}</b></div>`).join('')
         : '<p class="empty" style="padding:8px">Noch kein Treffer. Wer schlägt zuerst zu?</p>'}
-      ${feed.length ? `<h3 class="raid-h">KAMPFVERLAUF</h3><div class="raid-feed">${feed.slice(0, 8).map(f => `<div><span class="sub">${Cloud.ago(new Date(f.created_at).getTime())}</span> <b>${esc(f.name || 'Spieler')}</b> trifft mit „${esc(qName(f.quest_key))}“ <span style="color:var(--red)">−${f.damage}</span>${motto(r) && f.quest_key === r.motto.key ? ' 🔥' : ''}</div>`).join('')}</div>` : ''}
+      ${feed.length ? `<h3 class="raid-h">KAMPFVERLAUF</h3><div class="raid-feed">${feed.slice(0, 8).map(f => `<div><span class="sub">${Cloud.ago(new Date(f.created_at).getTime())}</span> <b>${esc(f.name || 'Spieler')}</b> trifft mit „${esc(qName(f.quest_key))}“ <span style="color:var(--red)">−${f.damage}</span>${motto(r) && f.quest_key === r.motto.key ? ' 🔥' : ''}</div>`).join('')}</div>` : ''}`}
       <div class="row mt"><button class="btn sm ghost grow" data-a="raidHistory">🏆 Trophäen</button>${cur.leader ? '<label class="btn sm ghost grow" style="text-align:center">🖼 Boss-Bild<input type="file" id="bossImg" accept="image/jpeg,image/png,image/webp" hidden></label>' : ''}<button class="btn sm ghost" data-a="raidRefresh">⟳</button></div>
       ${notifBtn}
     </section>`;

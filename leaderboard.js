@@ -103,7 +103,7 @@ const Ranking = (() => {
       ${pos ? `<p class="center rk-me">Dein Platz: <b>#${pos}</b> von ${list.length}</p>` : ''}
       <div class="rk-list">${list.map((p, i) => `<div class="rk-row ${p.id === me() ? 'me' : ''}">
         <span class="gpos ${i === 0 ? 'first' : ''}">${i === 0 ? '👑' : i + 1}</span>
-        ${Cloud.avatar(p.id === me() ? (Cloud.myAvatar() || p.avatar_url) : p.avatar_url, p.name, 36)}
+        ${Cloud.avatar(p.id === me() ? (Cloud.myAvatar() || p.avatar_url) : p.avatar_url, p.name, 36, typeof Review !== 'undefined' && Review.roleCls ? Review.roleCls(p.id) : '')}
         <div class="grow" style="min-width:0"><div class="rk-name">${esc(p.name || 'Spieler')}${typeof Review !== 'undefined' ? Review.tag(p.id) : ''}${p.penalty ? ' <span style="color:var(--red)" title="Strafzone">⚠</span>' : ''}</div>
           <div class="sub rk-sub"><span class="rank-badge rank-${esc(p.rank)}" style="width:16px;height:16px;font-size:10px">${esc(p.rank)}</span> LV ${p.level}${p.guild_name ? ' · ' + esc(p.guild_name) : ''}</div></div>
         <b class="rk-val">${val(p)}</b>

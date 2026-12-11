@@ -15,15 +15,76 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="fonts/fonts.css">
 <link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="design2.css">
 </head>
 <body>
 <div id="bg"></div>
+<!-- Icons für Design 2 (24er-Raster, Strich) -->
+<svg id="d2sprite" width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<symbol id="i-status" viewBox="0 0 24 24"><path d="M12 2.8l7.8 4.5v9.4L12 21.2l-7.8-4.5V7.3z"/><path d="M12 8l1.3 2.6 2.8.4-2 2 .5 2.8L12 14.5l-2.6 1.3.5-2.8-2-2 2.8-.4z"/></symbol>
+<symbol id="i-quests" viewBox="0 0 24 24"><rect x="4.5" y="3" width="15" height="18" rx="2.5"/><path d="M8 8.5l1.4 1.4L12 7.3M14.5 8.8h2M8 14.5l1.4 1.4 2.6-2.6M14.5 14.8h2"/></symbol>
+<symbol id="i-dungeon" viewBox="0 0 24 24"><path d="M4 20.5V10a8 8 0 0116 0v10.5M8 20.5v-7.5a4 4 0 018 0v7.5M2.5 20.5h19"/></symbol>
+<symbol id="i-supply" viewBox="0 0 24 24"><path d="M5 19C5 10.5 10 5 19 5c0 9-5.5 14-14 14z"/><path d="M5 19l8.5-8.5"/></symbol>
+<symbol id="i-guild" viewBox="0 0 24 24"><path d="M12 2.8l7.5 3v5.7c0 4.6-3.2 8.2-7.5 9.7-4.3-1.5-7.5-5.1-7.5-9.7V5.8z"/><path d="M12 7v10M8 11h8"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 21c-3.9 0-6.5-2.6-6.5-6 0-3.5 2.5-5.5 3.5-8.5 1.8 1.2 2.8 3 3 4.8 1-1 1.5-2.3 1.5-3.8 2.6 2 5 4.8 5 7.5 0 3.4-2.6 6-6.5 6z"/></symbol>
+<symbol id="i-tower" viewBox="0 0 24 24"><path d="M8.5 21V8.5L12 3l3.5 5.5V21M6.5 21h11M8.5 12.5h7M8.5 16.5h7"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.6 3.4 5.4 3.4 8.5s-1 5.9-3.4 8.5c-2.4-2.6-3.4-5.4-3.4-8.5s1-5.9 3.4-8.5z"/></symbol>
+<symbol id="i-crown" viewBox="0 0 24 24"><path d="M4 18h16l1.2-10-5.2 4-4-6-4 6-5.2-4z"/><path d="M5 21h14"/></symbol>
+<symbol id="i-str" viewBox="0 0 24 24"><path d="M3 12h18M6.5 7.5v9M17.5 7.5v9M3.8 9.8v4.4M20.2 9.8v4.4"/></symbol>
+<symbol id="i-end" viewBox="0 0 24 24"><path d="M12 20s-7.8-4.6-7.8-10.2A4.3 4.3 0 0112 7.3a4.3 4.3 0 017.8 2.5C19.8 15.4 12 20 12 20z"/><path d="M7 12.5h2.5L11 10l2 4 1.5-1.5H17"/></symbol>
+<symbol id="i-agi" viewBox="0 0 24 24"><path d="M13.5 2.5L5.5 13.5H12l-1.5 8 8-11h-6.5z"/></symbol>
+<symbol id="i-vit" viewBox="0 0 24 24"><path d="M12 3.2s6.2 6.6 6.2 11.3a6.2 6.2 0 01-12.4 0C5.8 9.8 12 3.2 12 3.2z"/><path d="M9.3 15a2.7 2.7 0 002.7 2.7"/></symbol>
+<symbol id="i-wis" viewBox="0 0 24 24"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5c-3.5-.5-6.5 0-8.5 1.5zM12 6.5v13"/></symbol>
+<symbol id="i-dis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.8"/><circle cx="12" cy="12" r="1.2"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="M15.5 4.5l4 4L8 20H4v-4z"/><path d="M13 7l4 4"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="M9.5 5.5l6.5 6.5-6.5 6.5"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.3 10.5V7.8a3.7 3.7 0 017.4 0v2.7M12 14.5v2"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.5M12 7.8v.1"/></symbol>
+<symbol id="i-camera" viewBox="0 0 24 24"><path d="M3.5 8h4l1.5-2.5h6L16.5 8h4v11.5h-17z"/><circle cx="12" cy="13.5" r="3.5"/></symbol>
+<symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7.8-4.6-7.8-10.2A4.3 4.3 0 0112 7.3a4.3 4.3 0 017.8 2.5C19.8 15.4 12 20 12 20z"/></symbol>
+<symbol id="i-run" viewBox="0 0 24 24"><circle cx="15" cy="4.6" r="1.8"/><path d="M6.5 10.5l3.5-3 4 1.3 2 3.2 3 .6M12.5 9l-1.8 5.5 3.3 2.5v4M10.7 14.5L8 20.5"/></symbol>
+<symbol id="i-barbell" viewBox="0 0 24 24"><path d="M2.5 12h19M5.5 7v10M8.5 8.5v7M18.5 7v10M15.5 8.5v7"/></symbol>
+<symbol id="i-body" viewBox="0 0 24 24"><circle cx="12" cy="4.6" r="1.8"/><path d="M4 9.3h16M12 9.3v5.2M12 14.5l-3.6 6.3M12 14.5l3.6 6.3"/></symbol>
+<symbol id="i-swords" viewBox="0 0 24 24"><path d="M4.5 4.5L15 15M19.5 4.5L9 15M13 17l4-4M7 13l4 4M16.5 16.5L19.5 19.5M7.5 16.5L4.5 19.5"/></symbol>
+<symbol id="i-vault" viewBox="0 0 24 24"><rect x="3.5" y="9" width="17" height="11.5" rx="2.5"/><path d="M3.5 9.5c0-3 2-5.5 5-5.5h7c3 0 5 2.5 5 5.5M3.5 13.5h17M11 12.5v3h2v-3"/></symbol>
+<symbol id="i-medal" viewBox="0 0 24 24"><circle cx="12" cy="15" r="5.5"/><path d="M8.6 10.6L6 3.5h4l2 4.5 2-4.5h4l-2.6 7.1M12 12.6v4.8"/></symbol>
+<symbol id="i-xp" viewBox="0 0 24 24"><path d="M12 3l1.9 6.6L20.5 12l-6.6 2.4L12 21l-1.9-6.6L3.5 12l6.6-2.4z"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 4v16h16M8.5 16v-4M12.5 16V8M16.5 16v-6"/></symbol>
+<symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 3.5h8V9a4 4 0 01-8 0zM8 5.5H4.5c0 2.8 1.5 4.6 3.8 4.8M16 5.5h3.5c0 2.8-1.5 4.6-3.8 4.8M12 13v3.5M8.5 20.5h7M9.5 16.5h5v4h-5z"/></symbol>
+<symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 4v16M4 17l3 3 3-3M17 20V4M14 7l3-3 3 3"/></symbol>
+
+<!-- Verläufe und Leuchten für Illustrationen -->
+<linearGradient id="g-blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fe3ff"/><stop offset="1" stop-color="#2f7dff"/></linearGradient>
+<linearGradient id="g-violet" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4aa8ff"/><stop offset="1" stop-color="#b06bff"/></linearGradient>
+<linearGradient id="g-tower" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1c3a78"/><stop offset="1" stop-color="#0a1330"/></linearGradient>
+<linearGradient id="g-beam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fe3ff" stop-opacity="0"/><stop offset=".6" stop-color="#7fe3ff" stop-opacity=".3"/><stop offset="1" stop-color="#7fe3ff" stop-opacity=".75"/></linearGradient>
+<radialGradient id="g-halo"><stop offset="0" stop-color="#4aa8ff" stop-opacity=".55"/><stop offset="1" stop-color="#4aa8ff" stop-opacity="0"/></radialGradient>
+<filter id="f-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.2" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+
+<!-- Emblem: Sechseck-Wappen für Avatare -->
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 3v5.5c0 4.4-3 8-7 9.5-4-1.5-7-5.1-7-9.5V6z"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-2.5-6.5z"/></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+<symbol id="i-log" viewBox="0 0 24 24"><path d="M5 5h14M5 10h14M5 15h9M5 20h9"/></symbol>
+<symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></symbol>
+<symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3a9 9 0 100 18c1.2 0 1.8-.8 1.8-1.7 0-1.3-1.1-1.6-1.1-2.7 0-1 .8-1.6 1.8-1.6H17a4 4 0 004-4c0-4.4-4-8-9-8z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="14.5" cy="7" r="1"/></symbol>
+<symbol id="i-rest" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z"/></symbol>
+<symbol id="emb" viewBox="0 0 48 48"><path d="M24 3l18 10.5v21L24 45 6 34.5v-21z" fill="#0f2147" stroke="url(#g-violet)" stroke-width="2"/><path d="M24 9l12.8 7.5v15L24 39l-12.8-7.5v-15z" fill="none" stroke="#4aa8ff" stroke-opacity=".35"/></symbol>
+</defs></svg>
 
 <header class="topbar">
   <div class="brand">ARISE<span>REALLIFE LEVELING</span></div>
   <div class="topinfo">
     <span id="topRank" class="rank-badge">E</span>
     <span id="topLevel">LV 1</span>
+    <button id="gearBtn" class="gear-btn" data-a="d2Menu" aria-label="Menü"><svg viewBox="0 0 24 24"><use href="#i-gear"/></svg></button>
   </div>
 </header>
 
@@ -58,5 +119,6 @@
 <script src="review.js"></script>
 <script src="leaderboard.js"></script>
 <script src="titles.js"></script>
+<script src="design2.js"></script>
 </body>
 </html>

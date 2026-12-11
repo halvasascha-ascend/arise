@@ -133,7 +133,7 @@ const Guild = (() => {
       lastDay = d;
       if (!team && m.kind !== 'chat') return sep + `<div class="chat-sys ${m.kind}">${esc(m.body)} <span>${hm(m.created_at)}</span></div>`;
       const mine = m.user_id === me(), g = (Cloud.members || []).find(x => x.id === m.user_id) || (team ? { name: Review.teamName(m.user_id) } : {});
-      return sep + `<div class="chat-msg ${mine ? 'me' : ''}">${mine ? '' : Cloud.avatar(g.avatar_url, g.name || '?', 28)}
+      return sep + `<div class="chat-msg ${mine ? 'me' : ''}">${mine ? '' : Cloud.avatar(g.avatar_url, g.name || '?', 28, typeof Review !== 'undefined' && Review.roleCls ? Review.roleCls(m.user_id) : '')}
         <div class="chat-bubble">${mine ? '' : `<b>${esc(g.name || 'Mitstreiter')}</b>${typeof Review !== 'undefined' ? Review.tag(m.user_id) : ''}`}${esc(m.body)}<span>${hm(m.created_at)}</span></div></div>`;
     }).join('');
   }

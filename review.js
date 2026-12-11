@@ -101,8 +101,11 @@ const Review = (() => {
   }
   const teamName = id => (team.find(t => t.user_id === id) || {}).name || '';
   const roleOf = id => (team.find(t => t.user_id === id) || {}).role || null;
+  // Design 2: Rahmen um den Avatar (r-admin / r-mod)
+  const roleCls = id => { const r = id && roleOf(id); return r ? ' r-' + r : ''; };
   function tag(id) {
     const r = roleOf(id); if (!r) return '';
+    if (document.body.classList.contains('d2')) return ` <span class="role-tag ${r}" title="${r === 'admin' ? 'Admin' : 'Moderator'} – prüft auffällige Einträge"><svg class="ic" viewBox="0 0 24 24"><use href="#i-shield"/></svg>${r === 'admin' ? 'ADMIN' : 'MOD'}</span>`;
     return r === 'admin' ? ' <span class="role-tag admin" title="Admin – prüft auffällige Einträge">🛡 Admin</span>'
       : ' <span class="role-tag mod" title="Moderator – prüft auffällige Einträge">🛡 Mod</span>';
   }
@@ -235,5 +238,5 @@ const Review = (() => {
   setInterval(() => { if (!document.hidden) tick(); }, 2 * 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
 
-  return { check, hold, withdraw, badge, statusCard, tag, teamHtml, teamName, get role() { return role; } };
+  return { check, hold, withdraw, badge, statusCard, tag, roleCls, teamHtml, teamName, get role() { return role; } };
 })();

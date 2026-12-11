@@ -444,8 +444,8 @@ const Cloud = (() => {
       const place = [2, 1, 3][i], size = place === 1 ? 88 : 66;
       return `<div class="pod p${place}" data-a="member" data-id="${esc(g.id)}">
         ${place === 1 ? '<div class="crown">👑</div>' : ''}
-        ${avatarHtml(gAv(g), g.name, size, place === 1 ? 'glow gold-ring' : '')}
-        <div class="pod-name">${esc(g.name)}</div>
+        ${avatarHtml(gAv(g), g.name, size, (place === 1 ? 'glow gold-ring' : '') + (typeof Review !== 'undefined' && Review.roleCls ? Review.roleCls(g.id) : ''))}
+        <div class="pod-name">${esc(g.name)}</div>${typeof Review !== 'undefined' && document.body.classList.contains('d2') ? Review.tag(g.id) : ''}
         <div class="pod-xp">${fmt(valOf(g))} XP</div>
         <div class="block"><span>${place}</span></div></div>`;
     }).join('')}</div>` : '';
@@ -462,7 +462,7 @@ const Cloud = (() => {
       <div class="win-title">MITGLIEDER</div>
       ${list.map((g, i) => `<div class="member ${g.id === user.id ? 'me' : ''}" data-a="member" data-id="${esc(g.id)}">
         <span class="gpos ${i === 0 ? 'first' : ''}">${i === 0 ? '👑' : i + 1}</span>
-        ${avatarHtml(gAv(g), g.name, 56)}
+        ${avatarHtml(gAv(g), g.name, 56, (typeof Review !== 'undefined' && Review.roleCls ? Review.roleCls(g.id) : ''))}
         <div class="grow" style="min-width:0">
           <div class="gname">${esc(g.name)}${g.id === user.id ? ' <span class="sub" style="font-size:12px">(du)</span>' : ''}${g.id === guildLeader ? ' <span class="lead">👑 Führer</span>' : ''}${typeof Review !== 'undefined' ? Review.tag(g.id) : ''}${g.penalty ? ' <span class="pen">⚠ Strafzone</span>' : ''}</div>
           ${g.motto ? `<div class="sub mmotto">„${esc(g.motto)}“</div>` : (g.title ? `<div class="sub mmotto">${esc(g.title)}</div>` : '')}

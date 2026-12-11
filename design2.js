@@ -1,0 +1,171 @@
+/* Design 2 („System-Fenster“, Dezember 2026)
+   - Status: großes Level mit EXP-Ring, Kennzahlen, Attribute, Tagesquests direkt abhakbar, Zusatzquests/Titel/Schatzkammer aufklappbar
+   - Quests: Haken links statt „Fertig“-Button, Mengen in kleinen Schritten
+   - 6 Reiter: das Log steckt im Zahnrad-Menü oben rechts
+   - eigene Icons statt Emojis in Titeln und Knöpfen
+   Das klassische Design bleibt erhalten: Zahnrad → Design → Klassisch (S.settings.design = 'classic').
+   Zusätzlich ist der alte Stand im Git-Tag „design-v1“ gesichert. */
+const D2 = (() => {
+  const on = () => (S.settings.design || 'v2') !== 'classic';
+  const ico = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+  const STAT_IC = { str: 'str', end: 'end', agi: 'agi', vit: 'vit', wis: 'wis', int: 'dis' };
+  const has = n => typeof window[n] !== 'undefined';
+  const cap = s => s.charAt(0) + s.slice(1).toLowerCase();
+
+  /* ---------------- Bausteine ---------------- */
+  function lvRing(xp, need, lvl) {
+    const C = 263.9, off = (C * (1 - Math.max(0, Math.min(1, need ? xp / need : 0)))).toFixed(1);
+    return `<div class="lvring" data-a="attrInfo">
+      <svg viewBox="0 0 96 96"><circle cx="48" cy="48" r="44" fill="url(#g-halo)" opacity=".5"/><circle cx="48" cy="48" r="42" fill="none" stroke="#16223d" stroke-width="6"/><circle cx="48" cy="48" r="42" fill="none" stroke="url(#g-blue)" stroke-width="6" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${off}" transform="rotate(-90 48 48)" filter="url(#f-glow)"/></svg>
+      <div class="v"><b>${lvl}</b><span>LEVEL</span></div></div>`;
+  }
+  const mini = (v, max) => `<div class="mini"><i style="width:${max > 0 ? Math.min(100, v / max * 100) : 0}%"></i></div>`;
+
+  // Eine Quest-Zeile: Haken links (= erledigen), Fortschritt, Mengen-Knöpfe
+  function questRow(q, xpMap) {
+    const p = questProg(q), done = p >= q.target, xp = xpMap[q.id] || 15, st = questStat(q);
+    const water = q.auto === 'water', auto = q.auto && !water;
+    const chkA = done || auto ? '' : water ? ' data-a="waterFull"' : ` data-a="qFull" data-id="${esc(q.id)}"`;
+    const steps = water ? [['-250', '−0,25'], ['250', '+0,25'], ['500', '+0,5']].map(([v, l]) => `<button class="${v[0] === '-' ? '' : 'pl'}" data-a="water" data-v="${v}">${l}</button>`).join('') + '<button data-a="waterCustom" aria-label="Eigene Menge">' + ico('edit', 's') + '</button>'
+      : auto ? `<span class="auto">${q.auto === 'dungeon' ? 'Hakt sich ab, sobald du heute einen Dungeon abschließt.' : 'Wird aus „Versorgung“ berechnet.'}</span>`
+      : `<button data-a="qAdd" data-id="${esc(q.id)}" data-v="${-q.step}">−${fmt(q.step, 2)}</button><button class="pl" data-a="qAdd" data-id="${esc(q.id)}" data-v="${q.step}">+${fmt(q.step, 2)}</button><button class="pl" data-a="qAdd" data-id="${esc(q.id)}" data-v="${q.step * 5}">+${fmt(q.step * 5, 2)}</button><button data-a="qCustom" data-id="${esc(q.id)}" aria-label="Eigene Menge">${ico('edit', 's')}</button>`
+        + (/schritt/i.test(q.name) && has('Cloud') && Cloud.configured() ? `<span class="health">${Cloud.stepsButton()}</span>` : '');
+    return `<div class="mq${done ? ' done' : ''}">
+      <div class="row"><button class="chk"${chkA} aria-label="${done ? 'Erledigt' : 'Als erledigt abhaken'}">${ico('check')}</button>
+        <div class="grow"><div class="qn">${esc(q.name)}</div><div class="qp">${fmt(p, 2)} / ${fmt(q.target, 2)} ${esc(q.unit)} · ${cap(STAT_NAMES[st])}</div></div>
+        <span class="xp">+${xp}</span></div>
+      ${mini(p, q.target)}
+      ${done && !water ? '' : `<div class="steps">${steps}</div>`}
+    </div>`;
+  }
+  function questLists() {
+    const { core, extra } = questSplit(), m = questXPMap();
+    const nDone = core.filter(q => questProg(q) >= q.target).length, eDone = extra.filter(q => questProg(q) >= q.target).length;
+    return { core, extra, m, nDone, eDone };
+  }
+  function extraBox(extra, m, eDone, open) {
+    if (!extra.length) return '';
+    return `<details class="acc"${open ? ' open' : ''}><summary><span class="tile">${ico('plus')}</span><div class="grow"><div class="qn">Zusatzquests</div><div class="qp">${eDone} von ${extra.length} erledigt · Extra-XP</div></div>${ico('chev', 'chev')}</summary>
+      <div class="qlist">${extra.map(q => questRow(q, m)).join('')}</div></details>`;
+  }
+  const left = () => { const ms = msToMidnight(), h = Math.floor(ms / 36e5); return h >= 1 ? `Noch ${h} Std.` : `Noch ${Math.max(1, Math.round(ms / 6e4))} Min.`; };
+
+  /* ---------------- Status ---------------- */
+  function status() {
+    const P = S.player, need = xpNeed(P.level), st = P.stats, cloud = has('Cloud');
+    const pl = has('Ranking') && Ranking.myPlaces ? Ranking.myPlaces() : null;
+    const tw = (S.tower && S.tower.max) || 0, motto = S.profile && S.profile.motto;
+    const rar = P.title && has('Titles') && Titles.rarityOf(P.title);
+    const first = P.title && has('Titles') && cloud && Cloud.user && Titles.firstOf(P.title) === Cloud.user.id;
+    const { core, extra, m, nDone, eDone } = questLists(), d = day();
+    const open = core.filter(q => questProg(q) < q.target);
+    const sys = S.penalty ? `<div class="sysmsg red" data-a="goPenalty"><span class="bang">!</span><div class="grow">Strafzone: ${esc(S.penalty.name || 'Strafe wählen')}. Bis sie erfüllt ist, gibt es nur 50 % XP.</div>${ico('chev', 'chev')}</div>`
+      : d.flags.questsDone ? `<div class="sysmsg ok"><span class="bang">${ico('check', 's')}</span><div class="grow">Tagesquest abgeschlossen. Belohnung erhalten.</div></div>`
+      : d.flags.rest ? `<div class="sysmsg"><span class="bang">${ico('rest', 's')}</span><div class="grow">Ruhetag aktiv – heute keine Strafe.</div></div>`
+      : `<div class="sysmsg"><span class="bang">!</span><div class="grow">${open.length === 1 ? `Noch eine Tagesquest offen: ${esc(open[0].name)}.` : `Noch ${open.length} Tagesquests offen.`} <span class="sub">${left()}</span></div></div>`;
+    const titles = has('Titles') ? Titles.owned() : [];
+    return `<section class="sys-window hero d2-status">
+      <div class="win-title">STATUS</div>
+      <div class="row top">
+        ${lvRing(P.xp, need, P.level)}
+        <div class="grow">
+          <div class="row pc" data-a="profile">${cloud ? Cloud.avatar(Cloud.myAvatar(), P.name, 42, 'glow' + (has('Review') ? Review.roleCls(Cloud.user && Cloud.user.id) : '')) : ''}<div class="grow"><div class="name">${esc(P.name || 'Spieler')}</div>
+            <div class="ttl"${rar ? ` style="color:${rar.c}"` : ''}>${first ? '<span class="t-one">I.</span>' : ''}${esc(P.title || 'Kein Titel')}</div></div></div>
+          ${motto ? `<div class="motto">„${esc(motto)}“</div>` : ''}
+          <div class="exp">${fmt(P.xp)} / ${fmt(need)} EXP</div>
+          <span class="xp">${ico('xp', 's')}+${fmt(xpToday())} heute</span>
+        </div>
+      </div>
+      <div class="stats4">
+        <div data-a="goQuests">${ico('flame')}<b>${S.stats.streak}</b><span>Serie</span></div>
+        <div data-a="goDungeon">${ico('tower')}<b>${tw || '–'}</b><span>Turm</span></div>
+        <div data-a="goRang">${ico('globe')}<b>${pl ? '#' + pl.global : '–'}</b><span>Global</span></div>
+        <div data-a="goGuild">${ico('crown')}<b>${pl && pl.inGuild ? '#' + pl.inGuild : '–'}</b><span>Gilde</span></div>
+      </div>
+    </section>
+    <section class="sys-window d2-attrs" data-a="attrInfo">
+      ${STAT_ORDER.map(k => `<div class="attr">${ico(STAT_IC[k])}<span>${cap(STAT_NAMES[k])}</span><b>${Math.floor(st[k] || 10)}</b></div>`).join('')}
+    </section>
+    ${has('Review') ? Review.statusCard() : ''}${backupReminder()}
+    <section class="sys-window d2-msg">${sys}</section>
+    <div class="d2-h"><span>TAGESQUESTS</span><b>${nDone} / ${core.length}</b></div>
+    <section class="sys-window list qlist">${core.map(q => questRow(q, m)).join('')}</section>
+    ${has('Raid') ? Raid.mini(false) : ''}
+    <section class="sys-window list">
+      ${extraBox(extra, m, eDone, false)}
+      <div class="acc li" data-a="titlesOpen"><span class="tile">${ico('medal')}</span><div class="grow"><div class="qn">Titel</div><div class="qp">${titles.length} freigeschaltet · ${esc(P.title || 'kein Titel ausgerüstet')}</div></div>${ico('chev', 'chev')}</div>
+      ${has('Finance') ? `<details class="acc"><summary><span class="tile">${ico('vault')}</span><div class="grow"><div class="qn">Schatzkammer</div><div class="qp">${(S.finance && S.finance.goals && S.finance.goals.length) ? `${S.finance.goals.length} Sparziel${S.finance.goals.length === 1 ? '' : 'e'}` : 'Noch kein Sparziel'}</div></div>${ico('chev', 'chev')}</summary><div class="body nest">${Finance.html()}</div></details>` : ''}
+    </section>
+    <div class="row d2-foot"><button class="btn music grow" data-a="music">${ico('music', 's')} KAMPFMUSIK</button><button class="btn sm ghost" data-a="musicEdit" aria-label="Eigene Playlist">${ico('edit', 's')}</button></div>`;
+  }
+
+  /* ---------------- Quests ---------------- */
+  function quests() {
+    const { core, extra, m, nDone, eDone } = questLists(), d = day();
+    const xpDone = core.filter(q => questProg(q) >= q.target).reduce((s, q) => s + (m[q.id] || 0), 0), xpAll = core.reduce((s, q) => s + (m[q.id] || 0), 0);
+    return `<section class="sys-window hero">
+      <div class="win-title">TÄGLICHE QUEST</div>
+      <div class="row"><div class="grow"><div class="qn">Vorbereitung, um stärker zu werden</div><div class="qp">${nDone} von ${core.length} erledigt · <span id="timer">${hms(msToMidnight())}</span></div></div><span class="xp">${ico('xp', 's')}${xpDone} / ${xpAll}</span></div>
+      <div class="bar green" style="margin-top:12px"><i style="width:${core.length ? nDone / core.length * 100 : 0}%"></i></div>
+      ${d.flags.rest ? '<p class="center" style="color:var(--cyan);margin:10px 0 0">Ruhetag aktiv – heute keine Strafe.</p>' : ''}
+      ${d.flags.questsDone ? '<p class="center" style="color:var(--green);font-weight:700;margin:10px 0 0">QUEST ABGESCHLOSSEN · Belohnung erhalten</p>' : '<p class="warn" style="margin:10px 0 0">Wird die tägliche Quest nicht abgeschlossen, folgt die Strafzone.</p>'}
+    </section>
+    <section class="sys-window list qlist">${core.map(q => questRow(q, m)).join('')}</section>
+    ${extra.length ? `<section class="sys-window list">${extraBox(extra, m, eDone, true)}</section>` : ''}
+    <div class="row">
+      <button class="btn ghost grow" data-a="restDay" ${d.flags.rest || d.flags.questsDone ? 'disabled' : ''}>${ico('rest', 's')} Ruhetag (1×/Woche)</button>
+      <button class="btn ghost" data-a="settingsQuests">${ico('edit', 's')} Quests</button>
+    </div>
+    <p class="sub center">Haken links = erledigt. Mit + und − trägst du Teilmengen ein. Übungen im Dungeon mit gleichem Namen zählen automatisch.</p>`;
+  }
+
+  /* ---------------- Menü (Zahnrad) ---------------- */
+  A.d2Menu = () => openModal(`<div class="win-title">MENÜ</div>
+    <div class="d2-menu">
+      <button class="btn ghost" data-a="settings">${ico('gear', 's')} Einstellungen</button>
+      <button class="btn ghost" data-a="d2Log">${ico('log', 's')} Log</button>
+      <button class="btn ghost" data-a="backup">${ico('save', 's')} Backup</button>
+    </div>
+    <div class="d2-h" style="margin:18px 0 10px"><span>DESIGN</span></div>
+    <div class="seg"><button class="${on() ? 'on' : ''}" data-a="d2Design" data-v="v2">Neu</button><button class="${on() ? '' : 'on'}" data-a="d2Design" data-v="classic">Klassisch</button></div>
+    <p class="sub center" style="font-size:13px">Gilt nur für dieses Konto. Du kannst jederzeit zurückwechseln.</p>
+    <button class="btn primary block mt" data-a="close">Schließen</button>`);
+  A.d2Log = () => { closeModal(); tab = 'log'; render(); window.scrollTo(0, 0); };
+  A.d2Design = ({ v }) => { S.settings.design = v === 'classic' ? 'classic' : 'v2'; save(); render(); A.d2Menu(); toast(v === 'classic' ? 'Klassisches Design aktiv' : 'Neues Design aktiv'); };
+  A.goQuests = () => { tab = 'quests'; render(); window.scrollTo(0, 0); };
+  A.goDungeon = () => { tab = 'dungeon'; render(); window.scrollTo(0, 0); };
+  A.goRang = () => { tab = 'rang'; render(); window.scrollTo(0, 0); };
+
+  /* ---------------- Tab-Leiste: eigene Icons ---------------- */
+  const TAB_IC = { status: 'status', quests: 'quests', dungeon: 'dungeon', food: 'supply', gilde: 'guild', rang: 'trophy', log: 'log' };
+  const orig = {};
+  function tabIcons() {
+    document.querySelectorAll('.tabbar button[data-tab]').forEach(b => {
+      const svg = b.querySelector('svg'); if (!svg) return;
+      const t = b.dataset.tab; if (!(t in orig)) orig[t] = svg.outerHTML;
+      const want = on() ? `<svg class="ic" viewBox="0 0 24 24"><use href="#i-${TAB_IC[t]}"/></svg>` : orig[t];
+      if (svg.outerHTML !== want) svg.outerHTML = want;
+    });
+  }
+  // Emojis am Anfang von Fenster-Titeln, Knöpfen und Zwischenüberschriften entfernen (nur Design 2, keine Nutzertexte)
+  const EMO = /^[\s‍️]*(?:\p{Extended_Pictographic}[️‍\p{Extended_Pictographic}]*\s*)+/u;
+  function stripEmoji(root) {
+    root.querySelectorAll('.win-title, .btn, .raid-h, .seg button, summary b, .tabbar span').forEach(el => {
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n;
+      while ((n = w.nextNode())) { if (n.nodeValue.trim()) { const v = n.nodeValue.replace(EMO, ''); if (v !== n.nodeValue && v.trim()) n.nodeValue = v; break; } }
+    });
+  }
+
+  /* ---------------- Einhängen ---------------- */
+  const _vStatus = vStatus, _vQuests = vQuests, _render = render;
+  vStatus = () => on() ? status() : _vStatus();
+  vQuests = () => on() && !S.penalty ? quests() : _vQuests();   // Strafzone: bewährte Ansicht mit Strafwahl und Timer
+  render = function () {
+    document.body.classList.toggle('d2', on());
+    _render.apply(this, arguments);
+    tabIcons();
+    if (on()) stripEmoji(document.getElementById('view'));
+  };
+  document.body.classList.toggle('d2', on());
+  return { on, ico };
+})();
