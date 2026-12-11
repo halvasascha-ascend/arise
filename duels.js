@@ -8,7 +8,9 @@ const Duels = (() => {
   const sb = () => Cloud.sb, me = () => Cloud.user && Cloud.user.id;
   const ready = () => !!(Cloud.user && Cloud.sb && Cloud.profile && Cloud.profile.guild);
   const errMsg = e => (e && (e.message || e.details)) ? String(e.message || e.details).replace(/^.*?:\s*/, '') : 'Fehler';
-  const GOALS = { quest_days: 'Tage mit allen Haupt-Quests', quests: 'Erledigte Quests', workouts: 'Trainings (Dungeons)' };
+  const GOALS = { custom: '✍ Individuell – frei vereinbart', quest_days: 'Tage mit allen Haupt-Quests', quests: 'Erledigte Quests', workouts: 'Trainings (Dungeons)' };
+  const DAYS = [[1, '1 Tag'], [3, '3 Tage'], [7, '1 Woche'], [14, '2 Wochen'], [30, '1 Monat']];
+  const dayTxt = n => n === 1 ? '1 Tag' : n + ' Tage';
   const MODES = { race: 'Wettrennen – wer mehr schafft, gewinnt', target: 'Ziel-Duell – wer das Ziel schafft, gewinnt' };
   const nameOf = id => ((Cloud.members || []).find(g => g.id === id) || {}).name || 'Mitstreiter';
   const xpOf = id => ((Cloud.members || []).find(g => g.id === id) || {}).total_xp || 0;
@@ -61,12 +63,28 @@ const Duels = (() => {
     const other = list.filter(d => !(d.challenger === me() || d.opponent === me()) && d.status === 'active');
     const rows = [...mine, ...other].slice(0, 8).map(d => {
       const vs = `<b>${esc(d.a_name || '?')}</b> <span class="sub">vs.</span> <b>${esc(d.b_name || '?')}</b>`;
-      const info = `${GOALS[d.goal]} · ${d.days} Tage · Pott ${d.stake * 2} XP${d.mode === 'target' ? ` · Ziel ${d.target}` : ''}`;
+      const custom = d.goal === 'custom';
+      const info = `${custom ? '✍ Individuell' : GOALS[d.goal]} · ${dayTxt(d.days)} · Pott ${d.stake * 2} XP${!custom && d.mode === 'target' ? ` · Ziel ${d.target}` : ''}`;
+      const deal = custom ? `<div class="duel-deal">„${esc(d.custom || '')}“</div>` : '';
+      const mineD = d.challenger === me() || d.opponent === me();
       if (d.status === 'pending') {
-        const toMe = d.opponent === me(), fromMe = d.challenger === me();
-        return `<div class="duel pend"><div>${vs}</div><div class="sub" style="font-size:13px">${info}</div>
-          ${toMe ? `<div class="row mt"><button class="btn sm green grow" data-a="duelAnswer" data-id="${d.id}" data-v="1">Annehmen</button><button class="btn sm red grow" data-a="duelAnswer" data-id="${d.id}" data-v="0">Ablehnen</button></div><div class="sub" style="font-size:12px">Einsatz: ${d.stake} XP · Annahme innerhalb von 24 Std.</div>`
-            : fromMe ? `<div class="row mt" style="justify-content:space-between"><span class="sub" style="font-size:13px">Wartet auf Antwort …</span><button class="btn sm ghost" data-a="duelCancel" data-id="${d.id}">Zurückziehen</button></div>` : ''}</div>`;
+        const myTurn = mineD && d.proposer !== me(), waiting = mineD && d.proposer === me();
+        const who = d.proposer === d.challenger ? d.a_name : d.b_name;
+        return `<div class="duel pend"><div>${vs}</div>${deal}<div class="sub" style="font-size:13px">${info}</div>
+          ${d.rounds ? `<div class="sub duel-round">🤝 Gegenvorschlag von ${esc(who || '?')} · Runde ${d.rounds + 1}</div>` : ''}
+          ${myTurn ? `<div class="row mt"><button class="btn sm green grow" data-a="duelAnswer" data-id="${d.id}" data-v="1">Annehmen</button>${d.rounds < 6 ? `<button class="btn sm gold grow" data-a="duelCounter" data-id="${d.id}">Gegenvorschlag</button>` : ''}<button class="btn sm red grow" data-a="duelAnswer" data-id="${d.id}" data-v="0">Ablehnen</button></div><div class="sub" style="font-size:12px">Einsatz: ${d.stake} XP · Antwort innerhalb von 24 Std.</div>`
+            : waiting ? `<div class="row mt" style="justify-content:space-between"><span class="sub" style="font-size:13px">Wartet auf Antwort …</span><button class="btn sm ghost" data-a="duelCancel" data-id="${d.id}">Zurückziehen</button></div>` : ''}</div>`;
+      }
+      if (d.status === 'disputed') return `<div class="duel act"><div>${vs}</div>${deal}<div class="sub" style="font-size:13px">⚖ Die Meldungen widersprechen sich – ein Moderator entscheidet.</div></div>`;
+      if (d.status === 'active' && custom) {
+        const started = d.start_day <= today(), amA = d.challenger === me();
+        const mine = amA ? d.a_claim : d.b_claim, theirs = amA ? d.b_claim : d.a_claim, other = amA ? d.b_name : d.a_name;
+        const claimTxt = c => c === 'draw' ? 'Unentschieden' : (c === 'a' ? d.a_name : d.b_name) + ' hat gewonnen';
+        let act = '';
+        if (mineD && started && !mine) act = `<div class="sub" style="font-size:12px;margin-top:6px">Wer hat gewonnen? Ihr meldet beide – passt es zusammen, wird sofort ausgezahlt.${theirs ? ` ${esc(other)} hat schon gemeldet.` : ''}</div>
+          <div class="row mt"><button class="btn sm green grow" data-a="duelClaim" data-id="${d.id}" data-v="me">Ich</button><button class="btn sm red grow" data-a="duelClaim" data-id="${d.id}" data-v="them">${esc(other || 'Gegner')}</button><button class="btn sm ghost grow" data-a="duelClaim" data-id="${d.id}" data-v="draw">Unentschieden</button></div>`;
+        else if (mineD && mine) act = `<div class="sub" style="font-size:12px;margin-top:6px">Deine Meldung: ${esc(claimTxt(mine))} · ${theirs ? '' : `warte auf ${esc(other)} (nach 3 Tagen ohne Meldung zählt deine)`}</div>`;
+        return `<div class="duel act"><div>${vs}</div>${deal}<div class="sub" style="font-size:13px">${info} · ${started ? `bis ${deDate(d.end_day)}` : `Start ${deDate(d.start_day)}`}</div>${act}</div>`;
       }
       if (d.status === 'active') {
         const max = d.mode === 'target' ? d.target : Math.max(1, d.a_score, d.b_score);
@@ -75,9 +93,9 @@ const Duels = (() => {
           <div class="duel-r"><span>${esc(d.a_name)}</span><b>${d.a_score}</b></div>${bar2(d.a_score, max, 'duel-a')}
           <div class="duel-r"><span>${esc(d.b_name)}</span><b>${d.b_score}</b></div>${bar2(d.b_score, max, 'duel-b')}</div>`;
       }
-      const res = d.status === 'done' ? (d.winner ? `🏆 ${esc(d.winner === d.challenger ? d.a_name : d.b_name)} gewinnt ${esc(d.result || '')}` : `Ergebnis ${esc(d.result || '')}`)
+      const res = d.status === 'done' ? (d.winner ? `🏆 ${esc(d.winner === d.challenger ? d.a_name : d.b_name)} gewinnt${custom ? '' : ' ' + esc(d.result || '')}` : custom ? 'Unentschieden' : `Ergebnis ${esc(d.result || '')}`)
         : d.status === 'declined' ? 'abgelehnt' : d.status === 'expired' ? 'verfallen' : 'zurückgezogen';
-      return `<div class="duel old"><div>${vs}</div><div class="sub" style="font-size:13px">${res}</div></div>`;
+      return `<div class="duel old"><div>${vs}</div>${deal}<div class="sub" style="font-size:13px">${res}</div></div>`;
     }).join('');
     return `<section class="sys-window duels">
       <div class="win-title">⚔ DUELLE</div>
@@ -86,26 +104,54 @@ const Duels = (() => {
   }
 
   /* ---------------- Herausfordern ---------------- */
-  A.duelNew = ({ id }) => {
-    const max = Math.min(1000, Math.floor(Math.min(S.player.totalXp || 0, xpOf(id)) * 0.1));
-    if (max < 10) return toast('Für ein Duell brauchen beide mindestens 100 Gesamt-XP.', 'red');
-    openModal(`<div class="win-title">⚔ DUELL GEGEN ${esc(nameOf(id)).toUpperCase()}</div>
-      <label class="lbl">Ziel</label><select id="duG" class="input">${Object.entries(GOALS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
-      <label class="lbl">Modus</label><select id="duM" class="input">${Object.entries(MODES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
-      <div id="duTW" style="display:none"><label class="lbl">Ziel-Wert (im Zeitraum)</label><input id="duT" class="input" type="number" inputmode="numeric" min="1" placeholder="z. B. 6 Tage"></div>
-      <label class="lbl">Dauer</label><div class="seg" id="duD"><button class="on" data-a="duelDays" data-v="7">1 Woche</button><button data-a="duelDays" data-v="14">2 Wochen</button><button data-a="duelDays" data-v="30">1 Monat</button></div>
-      <label class="lbl">Einsatz (XP, je Spieler) – max. ${max}</label><input id="duS" class="input" type="number" inputmode="numeric" min="10" max="${max}" value="${Math.min(100, max)}">
-      <p class="sub" style="font-size:13px">Beide setzen den gleichen Einsatz. Der Gewinner bekommt den Pott (2×). Unentschieden: Einsatz zurück. Beim Ziel-Duell gilt: schafft es keiner, sind beide Einsätze weg. Das Duell startet am Tag nach der Annahme.</p>
-      <div class="row mt"><button class="btn ghost grow" data-a="close">Abbrechen</button><button class="btn gold grow" data-a="duelSend" data-id="${id}">⚔ Herausfordern</button></div>`);
-    A.duelNew.days = 7;
-  };
-  A.duelDays = ({ v }) => { A.duelNew.days = +v; document.querySelectorAll('#duD button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); };
-  document.addEventListener('change', e => { if (e.target.id === 'duM') { const w = $('#duTW'); if (w) w.style.display = e.target.value === 'target' ? '' : 'none'; } });
+  let formDays = 7;
+  // Formular für neue Herausforderung und Gegenvorschlag (d = bestehendes Duell)
+  function form(oppId, d) {
+    const max = Math.min(1000, Math.floor(Math.min(S.player.totalXp || 0, xpOf(oppId)) * 0.1));
+    if (max < 10) { toast('Für ein Duell brauchen beide mindestens 100 Gesamt-XP.', 'red'); return; }
+    const g = d ? d.goal : 'custom', m = d ? d.mode : 'race';
+    formDays = d ? d.days : 7;
+    openModal(`<div class="win-title">${d ? '🤝 GEGENVORSCHLAG' : `⚔ DUELL GEGEN ${esc(nameOf(oppId)).toUpperCase()}`}</div>
+      ${d ? `<p class="sub center" style="margin-top:0">Ändere, was nicht passt. Danach ist ${esc(nameOf(oppId))} am Zug.</p>` : ''}
+      <label class="lbl">Worum geht es?</label><select id="duG" class="input">${Object.entries(GOALS).map(([k, v]) => `<option value="${k}" ${k === g ? 'selected' : ''}>${v}</option>`).join('')}</select>
+      <div id="duCW" style="${g === 'custom' ? '' : 'display:none'}"><label class="lbl">Eure Vereinbarung</label>
+        <textarea id="duC" class="input" maxlength="160" rows="3" placeholder="z. B. Wer schafft zuerst 20 Klimmzüge am Stück? · Wer läuft am Wochenende die längere Strecke?">${esc(d && d.custom || '')}</textarea>
+        <p class="sub" style="font-size:12px;margin:4px 0 0">Am Ende meldet jeder, wer gewonnen hat. Passt es zusammen, wird ausgezahlt – sonst entscheidet ein Moderator.</p></div>
+      <div id="duMW" style="${g === 'custom' ? 'display:none' : ''}"><label class="lbl">Modus</label><select id="duM" class="input">${Object.entries(MODES).map(([k, v]) => `<option value="${k}" ${k === m ? 'selected' : ''}>${v}</option>`).join('')}</select>
+        <div id="duTW" style="${m === 'target' && g !== 'custom' ? '' : 'display:none'}"><label class="lbl">Ziel-Wert (im Zeitraum)</label><input id="duT" class="input" type="number" inputmode="numeric" min="1" placeholder="z. B. 6 Tage" value="${d && d.target || ''}"></div></div>
+      <label class="lbl">Dauer</label><div class="seg" id="duD">${DAYS.map(([n, l]) => `<button class="${n === formDays ? 'on' : ''}" data-a="duelDays" data-v="${n}">${l}</button>`).join('')}</div>
+      <label class="lbl">Einsatz (XP, je Spieler) – max. ${max}</label><input id="duS" class="input" type="number" inputmode="numeric" min="10" max="${max}" value="${d ? d.stake : Math.min(100, max)}">
+      <p class="sub" style="font-size:13px">Beide setzen den gleichen Einsatz. Der Gewinner bekommt den Pott (2×). Unentschieden: Einsatz zurück. Das Duell startet am Tag nach der Annahme.</p>
+      <div class="row mt"><button class="btn ghost grow" data-a="close">Abbrechen</button>${d ? `<button class="btn gold grow" data-a="duelCounterSend" data-id="${d.id}">🤝 Vorschlag senden</button>` : `<button class="btn gold grow" data-a="duelSend" data-id="${oppId}">⚔ Herausfordern</button>`}</div>`);
+  }
+  const formVals = () => ({ p_goal: $('#duG').value, p_mode: $('#duM').value, p_target: +($('#duT') || {}).value || 0, p_days: formDays, p_stake: +$('#duS').value || 0, p_custom: ($('#duC') || {}).value || null });
+  A.duelNew = ({ id }) => form(id);
+  A.duelCounter = ({ id }) => { const d = list.find(x => x.id === +id); if (d) form(d.challenger === me() ? d.opponent : d.challenger, d); };
+  A.duelDays = ({ v }) => { formDays = +v; document.querySelectorAll('#duD button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); };
+  document.addEventListener('change', e => {
+    if (e.target.id === 'duM') { const w = $('#duTW'); if (w) w.style.display = e.target.value === 'target' ? '' : 'none'; }
+    if (e.target.id === 'duG') { const c = e.target.value === 'custom'; $('#duCW').style.display = c ? '' : 'none'; $('#duMW').style.display = c ? 'none' : ''; }
+  });
   A.duelSend = async ({ id }) => {
-    const goal = $('#duG').value, mode = $('#duM').value, target = +($('#duT') || {}).value || 0, stake = +$('#duS').value || 0;
-    const { error } = await sb().rpc('duel_challenge', { p_opp: id, p_goal: goal, p_mode: mode, p_target: target, p_days: A.duelNew.days || 7, p_stake: stake });
+    const { error } = await sb().rpc('duel_challenge', { p_opp: id, ...formVals() });
     if (error) return toast(errMsg(error), 'red');
     closeModal(); toast(`⚔ ${nameOf(id)} wurde herausgefordert!`, 'gold'); refresh(true);
+  };
+  A.duelCounterSend = async ({ id }) => {
+    const { error } = await sb().rpc('duel_counter', { p_id: +id, ...formVals() });
+    if (error) return toast(errMsg(error), 'red');
+    closeModal(); toast('🤝 Gegenvorschlag gesendet', 'gold'); refresh(true);
+  };
+  A.duelClaim = ({ id, v }) => {
+    const d = list.find(x => x.id === +id); if (!d) return;
+    const other = d.challenger === me() ? d.b_name : d.a_name;
+    const txt = v === 'me' ? 'Du meldest: Ich habe gewonnen.' : v === 'them' ? `Du meldest: ${other} hat gewonnen.` : 'Du meldest: Unentschieden.';
+    confirmBox('Ergebnis melden?', txt + ' Das lässt sich nicht ändern.', async () => {
+      const { data, error } = await sb().rpc('duel_claim_result', { p_id: +id, p_v: v });
+      if (error) return toast(errMsg(error), 'red');
+      toast(data && data.state === 'done' ? '⚔ Ergebnis bestätigt – Duell abgerechnet' : data && data.state === 'disputed' ? '⚖ Meldungen widersprechen sich – ein Moderator entscheidet' : 'Meldung gespeichert', 'gold');
+      refresh(true);
+    }, 'gold');
   };
   A.duelAnswer = async ({ id, v }) => {
     const { error } = await sb().rpc('duel_answer', { p_id: +id, p_accept: v === '1' });

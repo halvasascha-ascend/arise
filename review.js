@@ -117,13 +117,15 @@ const Review = (() => {
   async function loadQueue() {
     const { data, error } = await sb().rpc('review_queue');
     if (error) { toast(Cloud.errText(error), 'red'); return null; }
+    const dd = await sb().rpc('duel_disputes');
+    data.disputes = dd.error ? [] : (dd.data || []);
     queue = data; return data;
   }
 
   /* ---------------- Moderations-Karte (Status) ---------------- */
   function statusCard() {
     if (!role) return '';
-    const n = queue ? queue.open.length : null;
+    const n = queue ? queue.open.length + (queue.disputes || []).length : null;
     return `<section class="sys-window mod-card" data-a="modOpen">
       <div class="row between"><b>🛡 MODERATION</b><span class="rv-count ${n ? 'hot' : ''}">${n == null ? '…' : n ? `${n} offen` : 'alles geprüft'}</span></div>
       <p class="sub" style="margin:4px 0 0">${role === 'admin' ? 'Admin' : 'Moderator'} · auffällige Einträge freigeben oder ablehnen</p>
@@ -143,11 +145,32 @@ const Review = (() => {
         : `<button class="btn red grow" data-a="modDecide" data-id="${r.id}" data-ok="0">✖ Ablehnen</button><button class="btn green grow" data-a="modDecide" data-id="${r.id}" data-ok="1">✔ Freigeben (+${r.xp} XP)</button>`}</div>
     </div>`;
   }
+  function disputeHtml(d) {
+    const said = c => c === 'draw' ? 'Unentschieden' : (c === 'a' ? d.a_name : d.b_name) + ' gewinnt';
+    const mine = (d.challenger === me() || d.opponent === me()) && role !== 'admin';
+    return `<div class="rv-item">
+      <div class="row between"><b>${esc(d.a_name || '?')} <span class="sub">vs.</span> ${esc(d.b_name || '?')}</b><span class="sub">Pott ${d.stake * 2} XP</span></div>
+      <div class="rv-what">„${esc(d.custom || '')}“</div>
+      <div class="sub">${esc(d.a_name || '?')} meldet: <b>${esc(said(d.a_claim))}</b> · ${esc(d.b_name || '?')} meldet: <b>${esc(said(d.b_claim))}</b></div>
+      <div class="row mt">${mine ? '<span class="sub">Eigenes Duell – ein anderer Mod muss entscheiden.</span>'
+        : `<button class="btn sm green grow" data-a="modJudge" data-id="${d.id}" data-v="a">${esc(d.a_name || 'A')}</button><button class="btn sm ghost grow" data-a="modJudge" data-id="${d.id}" data-v="draw">Unentschieden</button><button class="btn sm green grow" data-a="modJudge" data-id="${d.id}" data-v="b">${esc(d.b_name || 'B')}</button>`}</div>
+    </div>`;
+  }
+  A.modJudge = ({ id, v }) => {
+    const d = ((queue || {}).disputes || []).find(x => x.id === +id); if (!d) return;
+    const txt = v === 'draw' ? 'Unentschieden – beide bekommen ihren Einsatz zurück.' : `${v === 'a' ? d.a_name : d.b_name} gewinnt den Pott von ${d.stake * 2} XP.`;
+    confirmBox('Streitfall entscheiden?', txt, async () => {
+      const { error } = await sb().rpc('duel_judge', { p_id: +id, p_v: v });
+      if (error) return toast(Cloud.errText(error), 'red');
+      toast('⚖ Entschieden', 'gold'); await loadQueue(); openModal(queueHtml()); render();
+    }, 'gold');
+  };
   function queueHtml() {
     const q = queue || { open: [], done: [] };
     return `<div class="win-title">🛡 MODERATION</div>
       <p class="sub center" style="margin-top:0">Auffällige Einträge bekommen erst XP, wenn du sie freigibst.</p>
       ${q.open.length ? q.open.map(itemHtml).join('') : '<p class="empty">Keine offenen Prüfungen. 👍</p>'}
+      ${(q.disputes || []).length ? `<h3 class="raid-h" style="color:var(--gold)">⚖ DUELL-STREITFÄLLE</h3>${q.disputes.map(disputeHtml).join('')}` : ''}
       ${q.done.length ? `<details class="rv-done"><summary>Zuletzt entschieden (${q.done.length})</summary>${q.done.map(d => `<div class="sub">${d.status === 'approved' ? '✔' : '✖'} ${esc(d.name || '')} · ${esc(d.what || '')} · ${d.xp} XP · ${esc(d.by_name || '')}${d.note ? ' · „' + esc(d.note) + '“' : ''}</div>`).join('')}</details>` : ''}
       <div class="row mt">${role === 'admin' ? '<button class="btn gold grow" data-a="modRoles">👥 Mods verwalten</button>' : ''}<button class="btn ghost grow" data-a="close">Schließen</button></div>`;
   }

@@ -532,3 +532,6 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .guild-box .guild-mini{padding:0}
 .raid-mini.in{margin-top:10px;padding:8px 10px;border:1px solid rgba(255,59,92,.5);border-radius:var(--radius);background:rgba(255,59,92,.05)}
 .status-attrs{margin-top:12px}
+.duel-deal{margin:4px 0 2px;padding:6px 9px;border-left:3px solid var(--gold);background:rgba(255,204,77,.06);font-style:italic}
+.duel-round{font-size:12px;color:var(--gold);margin-top:2px}
+#duD{flex-wrap:wrap}#duD button{min-width:60px}
