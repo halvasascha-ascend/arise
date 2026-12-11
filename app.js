@@ -1306,7 +1306,7 @@ function pickedQuests() {
     if (s.extra && !c.required) q.extra = true;
     out.push(q);
   }
-  for (const cq of qpick.customs) if (cq.name.trim()) out.push({ id: cq.id || uid(), key: 'custom', cat: 'custom', name: cq.name.trim().slice(0, 30), target: Math.max(0.01, num(cq.target) || 1), unit: (cq.unit || '×').slice(0, 12), step: num(cq.step) || 1, ...(cq.extra ? { extra: true } : {}) });
+  for (const cq of qpick.customs) if (cq.name.trim()) out.push({ id: cq.id || uid(), key: 'custom', cat: 'custom', name: cq.name.trim().slice(0, 30), target: Math.max(0.01, num(cq.target) || 1), unit: (cq.unit || '×').slice(0, 12), step: num(cq.step) || 1, ...(cq.extra ? { extra: true } : {}), ...(STAT_NAMES[cq.stat] ? { stat: cq.stat } : {}) });
   return out;
 }
 function drawQuestPick() {
@@ -1323,7 +1323,11 @@ function drawQuestPick() {
   };
   const customs = qpick.customs.map((cq, i) => `<div class="qp-row on"><input class="input" data-qpc="${i}" data-f="name" value="${esc(cq.name)}" placeholder="Name" style="flex:2;min-width:0">
       <input class="input qp-t" inputmode="decimal" data-qpc="${i}" data-f="target" value="${cq.target}"><input class="input" data-qpc="${i}" data-f="unit" value="${esc(cq.unit)}" style="width:64px">
-      <button class="qp-x ${cq.extra ? 'on' : ''}" data-a="qpExtraC" data-i="${i}">★</button><button class="x" data-a="qpDelCustom" data-i="${i}">✕</button></div>`).join('');
+      <button class="qp-x ${cq.extra ? 'on' : ''}" data-a="qpExtraC" data-i="${i}">★</button><button class="x" data-a="qpDelCustom" data-i="${i}">✕</button>
+      <label class="qp-stat"><span>Stärkt</span><select class="input" data-qpc="${i}" data-f="stat">
+        <option value="">Automatisch (${STAT_NAMES[questStat({ name: cq.name, cat: 'custom' })]})</option>
+        ${STAT_ORDER.map(k => `<option value="${k}" ${cq.stat === k ? 'selected' : ''}>${STAT_ICONS[k]} ${STAT_NAMES[k]}</option>`).join('')}
+      </select></label></div>`).join('');
   const html = `<div class="win-title">TÄGLICHE QUESTS</div>
     ${qpick.news ? '<p class="center" style="color:var(--gold);font-weight:700;margin:0 0 6px">[ SYSTEM ] Neue Regel für die tägliche Quest</p>' : ''}
     <p class="center sub" style="margin-top:0">Wähle <b>mindestens 4 Haupt-Quests</b>. <b>Trinken</b> ist Pflicht, dazu <b>mindestens eine sportliche Aktivität</b>. Mit <b style="color:var(--gold)">★ Zusatz</b> machst du eine Quest freiwillig – sie bringt <b style="color:var(--gold)">Extra-XP</b>, zählt aber nicht für die Strafzone.<br><span style="font-size:13px">XP: Haupt-Quests <b>25–60</b> je nach Schwierigkeit · Zusatz- und eigene Quests <b>5–20</b> nach Aufwand · persönliche (Lesen, Duolingo …) max. <b>12</b>.</span></p>
@@ -1413,6 +1417,7 @@ A.resetAll = () => confirmBox('Wirklich alles löschen?', 'Level, Trainings, Ern
   const keepCloud = S.cloud; localStorage.removeItem(KEY); S = defaultState(); S.firstDay = today(); if (keepCloud) S.cloud = keepCloud; save(); render(); intro();
 }, 'red');
 document.addEventListener('change', e => {
+  if (e.target.dataset.qpc !== undefined && e.target.dataset.f === 'name' && qpick) { drawQuestPick(); return; }
   if (e.target.id === 'importFile' && e.target.files[0]) {
     const r = new FileReader();
     r.onload = () => importBackup(r.result);

@@ -48,14 +48,15 @@ const STAT_INFO = {
 };
 // Welches Attribut eine Quest stärkt – aus Schlüssel, Name und Kategorie der Quest
 const QUEST_STAT_RULES = [
-  ['wis', /read|meditate|lesen|buch|meditat|journal|tagebuch|lern|sprach|vokabel|podcast|reflekt|dankbar|gebet|beten|studi|kurs|achtsam/],
+  ['wis', /read|meditate|lesen|buch|meditat|journal|tagebuch|lern|sprach|vokabel|podcast|duolingo|englisch|spanisch|franzos|italien|reflekt|dankbar|gebet|beten|studi|kurs|achtsam/],
   ['vit', /water|protein|nosugar|sleep|wasser|trink|protein|zucker|schlaf|gemuse|obst|vitamin|kalorie|ernahr|fasten|alkohol|essen/],
-  ['str', /pushups|pullups|squats|liegestutz|klimmz|dips|kniebeug|squat|hantel|gewicht|kraft|gym/],
+  ['str', /pushups|pullups|squats|liegestutz|klimmz|dips|kniebeug|squat|hantel|gewicht|kraft|gym|bizeps|trizeps|curl|bankdr|kreuzheb|schulter|ruck|brust|bauch|liegestu/],
   ['end', /steps|run|plank|schritt|lauf|jogg|gehen|rad|schwimm|plank|cardio|wander|spazier|treppe|ruder/],
   ['agi', /stretch|situps|dehn|mobil|yoga|sit-?up|crunch|seil|tanz|ball|boxen|kampf|sport/],
   ['int', /dungeon|nospend|expenses|nodelivery|kein|nicht|verzicht|spar|ausgab|aufraum|putz|kalt|aufsteh|handy|bildschirm/]
 ];
 function questStat(q) {
+  if (q.stat && STAT_NAMES[q.stat]) return q.stat;          // bei eigenen Quests selbst gewählt
   const s = (q.key || '') + ' ' + String(q.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   for (const [k, re] of QUEST_STAT_RULES) if (re.test(s)) return k;
   return { sport: 'end', mind: 'wis', food: 'vit', drink: 'vit', finance: 'int' }[q.cat] || 'int';
