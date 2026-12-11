@@ -49,6 +49,14 @@ for (const [k, , name, master] of TITLE_COLS) {
 ACHIEVEMENTS.push({ id: 'col_all', col: 'rank', master: true, rar: 'legendary', title: 'Der Vollendete', desc: 'Alle Sammlungen komplett',
   test: s => ACHIEVEMENTS.filter(a => a.id.startsWith('col_') && a.id !== 'col_all').every(a => s.achievements[a.id]) });
 
+// Einmalig beim ersten Start mit Titel-System: bisherigen Fortschritt still nachtragen (ohne Meldungsflut)
+if (typeof S !== 'undefined' && S && S.achievements && S.titlesV !== 1) {
+  let n = 0;
+  for (let pass = 0; pass < 3; pass++) for (const a of ACHIEVEMENTS) { try { if (!S.achievements[a.id] && a.test(S)) { S.achievements[a.id] = Date.now(); n++; } } catch { /* Daten fehlen */ } }
+  S.titlesV = 1; save();
+  if (n) setTimeout(() => toast(`🏅 ${n} Titel aus deinem bisherigen Fortschritt freigeschaltet`, 'gold'), 1500);
+}
+
 const Titles = (() => {
   const sb = () => typeof Cloud !== 'undefined' && Cloud.sb, me = () => typeof Cloud !== 'undefined' && Cloud.user && Cloud.user.id;
   let firsts = {}, specials = [], at = 0, loading = false, claimed = {};
