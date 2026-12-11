@@ -141,5 +141,8 @@ const Ranking = (() => {
 
   setInterval(() => { if (!document.hidden && me()) load().then(() => { if (tab === 'status' || tab === 'rang') render(); }); }, 5 * 60000);
 
-  return { statusRow, page, load, myPlaces };
+  // Eigene Zeile aus der Rangliste (Duelle, Raid-Schaden …) – null, solange nicht geladen
+  function mine() { return data && me() ? (data.players.find(p => p.id === me()) || null) : null; }
+
+  return { statusRow, page, load, myPlaces, mine };
 })();

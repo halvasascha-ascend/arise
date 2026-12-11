@@ -369,6 +369,23 @@ document.querySelector('.tabbar').addEventListener('click', e => {
 });
 
 /* ---------------- View: Status ---------------- */
+// Weitere Kennzahlen neben dem Level (Turm, Rangliste, Duelle, Raid, Rekorde)
+function headStats() {
+  const R = typeof Ranking !== 'undefined' ? Ranking : null;
+  const pl = R && R.myPlaces ? R.myPlaces() : null, me = R && R.mine ? R.mine() : null;
+  const tw = (S.tower && S.tower.max) || 0;
+  const rows = [
+    ['TURM', tw ? `Welt ${tw} / 100` : 'noch nicht betreten'],
+    pl && ['GLOBAL', `#${pl.global} von ${pl.of}`],
+    pl && pl.inGuild && ['IN GILDE', `#${pl.inGuild} von ${pl.guildSize}`],
+    me && ['DUELLE', `${me.duels_won} Siege${me.duels_played ? ` aus ${me.duels_played}` : ''}`],
+    me && me.raid_dmg > 0 && ['RAID-SCHADEN', fmt(me.raid_dmg)],
+    ['BESTE SERIE', `${S.stats.bestStreak} Tage`],
+    ['GESAMT-XP', fmt(S.player.totalXp)],
+    ['DUNGEONS', `${S.workouts.length} · ${S.stats.bosses} Bosse`]
+  ].filter(Boolean);
+  return rows.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('');
+}
 function vStatus() {
   const P = S.player, need = xpNeed(P.level), st = P.stats;
   const t = dayTotals(today()), qs = questSplit().core, qDone = qs.filter(q => questProg(q) >= q.target).length;
@@ -386,6 +403,7 @@ function vStatus() {
         <b>RANG</b><span>${rankOf(P.level)}-Rang Jäger</span>
         <b>TITEL</b><span>${esc(P.title || '—')}</span>
         <b>SERIE</b><span>${S.stats.streak} Tage${S.stats.streak >= 3 ? ' 🔥' : ''}</span>
+        ${headStats()}
       </div>
     </div>
     <div class="row between mt sub"><span>EXP</span><span>${P.xp} / ${need}</span></div>
