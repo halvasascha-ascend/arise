@@ -321,7 +321,22 @@ function showLevelUp(l) {
 $('#levelup').addEventListener('click', e => e.currentTarget.classList.add('hidden'));
 
 let modalOnClose = null;
-function openModal(html, onClose) { $('#modalBody').innerHTML = html; $('#modal').classList.remove('hidden'); modalOnClose = onClose || null; }
+function openModal(html, onClose) { $('#modalBody').innerHTML = html; pwEyes($('#modalBody')); $('#modal').classList.remove('hidden'); modalOnClose = onClose || null; }
+// Passwortfelder: Auge-Button zum Ein-/Ausblenden
+function pwEyes(root) {
+  root.querySelectorAll('input[type="password"]').forEach(inp => {
+    if (inp.parentElement.classList.contains('pw-wrap')) return;
+    const w = document.createElement('div'); w.className = 'pw-wrap';
+    inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pw-eye'; b.title = 'Passwort anzeigen'; b.setAttribute('aria-label', 'Passwort anzeigen'); b.textContent = '👁';
+    b.addEventListener('click', () => {
+      const show = inp.type === 'password'; inp.type = show ? 'text' : 'password';
+      b.classList.toggle('on', show); b.title = show ? 'Passwort verbergen' : 'Passwort anzeigen'; b.setAttribute('aria-label', b.title);
+      inp.focus();
+    });
+    w.appendChild(b);
+  });
+}
 function closeModal() { $('#modal').classList.add('hidden'); $('#modalBody').innerHTML = ''; const f = modalOnClose; modalOnClose = null; if (f) f(); }
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal' && S.player.name) closeModal(); });
 A.close = () => closeModal();
