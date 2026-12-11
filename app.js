@@ -363,6 +363,7 @@ function render() {
   if (S.penalty) { pb.classList.remove('hidden'); pb.innerHTML = S.penalty.choose ? '<b>STRAFZONE</b> · Wähle deine Strafe · XP −50 %' : `<b>STRAFZONE</b> · ${esc(S.penalty.name)} (${fmt(S.penalty.progress, 2)}/${S.penalty.target}) · XP −50 %`; }
   else pb.classList.add('hidden');
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  holoSync();
   const v = { status: vStatus, quests: vQuests, dungeon: vDungeon, food: vFood, gilde: () => typeof Cloud !== 'undefined' ? Cloud.guildView() : '', rang: () => typeof Ranking !== 'undefined' ? Ranking.page() : '', log: vLog }[tab]();
   const kept = [...document.querySelectorAll('#view [data-keep]')].map(el => ({ id: el.id, value: el.value, focus: document.activeElement === el, s: el.selectionStart, e: el.selectionEnd }));
   const scrollY = window.scrollY;
@@ -381,8 +382,62 @@ document.querySelector('.tabbar').addEventListener('click', e => {
   tab = b.dataset.tab; if (tab === 'food') foodDate = today();
   if (tab === 'gilde' && typeof Cloud !== 'undefined') Cloud.refreshGuild();
   if (tab === 'gilde' && typeof Duels !== 'undefined') Duels.refresh();
+  holoSet(false);
+  pageShift(b);
   render(); window.scrollTo(0, 0);
 });
+
+/* ---------------- Hologramm-Kontrollpanel (ersetzt die alte Tab-Leiste) ---------------- */
+const TAB_LABELS = { status: 'Status', quests: 'Quests', dungeon: 'Dungeon', food: 'Versorgung', gilde: 'Gilde', rang: 'Rangliste', log: 'Log' };
+function holoQuestsHtml() {
+  const qs = questSplit().core;
+  if (!qs.length) return '';
+  return `<div class="holo-sub">TÄGLICHE QUESTS</div>` + qs.map((q, i) => {
+    const v = questProg(q), done = v >= q.target, pct = Math.max(0, Math.min(100, q.target ? v / q.target * 100 : 0));
+    return `<button class="holo-q ${done ? 'done' : ''}" style="--i:${i};--p:${pct}%" data-holo="quests">
+      <i>${done ? '✔' : ''}</i><span>${esc(q.name)}</span><em>${fmt(v, 2)} / ${fmt(q.target, 2)} ${esc(q.unit || '')}</em></button>`;
+  }).join('');
+}
+// Anzeige im Dock (aktueller Bereich, Quest-Fortschritt); wird bei jedem render() aufgerufen
+function holoSync() {
+  const qs = questSplit().core, n = qs.filter(q => questProg(q) >= q.target).length;
+  // Kern zeigt das Symbol der aktuellen Seite (aus der passenden Kachel), links steht die Serie
+  const tile = $(`.holo-grid button[data-tab="${tab}"] svg`);
+  if (tile && $('#holoIco').dataset.tab !== tab) { $('#holoIco').innerHTML = tile.outerHTML; $('#holoIco').dataset.tab = tab; }
+  $('#holoStreak').textContent = `${S.stats.streak} ${S.stats.streak === 1 ? 'Tag' : 'Tage'}${S.stats.streak >= 3 ? ' 🔥' : ''}`;
+  $('#holoQp').textContent = `${n}/${qs.length}`;
+  $('#holo').classList.toggle('all-done', qs.length > 0 && n === qs.length);
+  if ($('#holo').classList.contains('open')) $('#holoQuests').innerHTML = holoQuestsHtml();
+}
+function holoSet(open) {
+  const nav = $('#holo'); if (nav.classList.contains('open') === open) return;
+  if (open) $('#holoQuests').innerHTML = holoQuestsHtml();
+  nav.classList.toggle('open', open);
+  $('#holoPanel').inert = !open;
+  const core = nav.querySelector('.holo-core');
+  core.setAttribute('aria-expanded', open); core.setAttribute('aria-label', open ? 'Kontrollpanel schließen' : 'Kontrollpanel öffnen');
+}
+$('#holo').addEventListener('click', e => {
+  const el = e.target.closest('[data-holo]'); if (!el) return;
+  const k = el.dataset.holo;
+  if (k === 'toggle') holoSet(!$('#holo').classList.contains('open'));
+  else if (k === 'close') holoSet(false);
+  else if (k === 'status') { holoSet(false); if (tab !== 'status') { tab = 'status'; pageShift($('.holo-grid button[data-tab="status"]')); render(); window.scrollTo(0, 0); } }
+  else if (k === 'quests') { holoSet(false); tab = 'quests'; pageShift($('.holo-grid button[data-tab="quests"]')); render(); window.scrollTo(0, 0); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') holoSet(false); });
+// Seitenwechsel: Systemfenster blitzt auf, nennt den Bereich und reißt dann nach oben und unten auf
+function pageShift(tile) {
+  document.querySelectorAll('.sys-shift').forEach(el => el.remove());
+  const view = $('#view'); view.classList.remove('shift-in'); void view.offsetWidth; view.classList.add('shift-in');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const el = document.createElement('div'); el.className = 'sys-shift'; el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = `<i class="ss-half top"></i><i class="ss-half bottom"></i><i class="ss-line"></i>
+    <div class="ss-box"><small>[ SYSTEM ]</small>${tile.querySelector('svg').outerHTML}<b>${esc(TAB_LABELS[tab] || '')}</b><em>BEREICH WIRD GELADEN</em></div>`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 1000);
+  setTimeout(() => view.classList.remove('shift-in'), 1600);   // danach bauen sich Fenster bei normalen Aktualisierungen nicht erneut auf
+}
 
 /* ---------------- View: Status ---------------- */
 // Weitere Kennzahlen neben dem Level (Turm, Rangliste, Duelle, Raid, Rekorde)
@@ -402,27 +457,43 @@ function headStats() {
   ].filter(Boolean);
   return rows.map(([k, v]) => `<b>${k}</b><span>${v}</span>`).join('');
 }
+let statusMore = false;   // „Alle Werte“ aufgeklappt? (bleibt über Aktualisierungen erhalten)
+document.addEventListener('toggle', e => { if (e.target.id === 'stMore') statusMore = e.target.open; }, true);
 function vStatus() {
   const P = S.player, need = xpNeed(P.level), st = P.stats;
   const t = dayTotals(today()), qs = questSplit().core, qDone = qs.filter(q => questProg(q) >= q.target).length;
   const weekAgo = Date.now() - 7 * 864e5, wk = S.workouts.filter(w => w.ts >= weekAgo).length;
-  const statRow = k => `<div class="stat"><span class="name">${STAT_ICONS[k]} ${STAT_NAMES[k]}</span><span class="row"><span class="val">${Math.floor(st[k] || 10)}</span></span></div>`;
+  const attr = k => `<div class="st-attr"><div><span class="st-attr-ic">${STAT_ICONS[k]}</span><b>${Math.floor(st[k] || 10)}</b></div><small>${STAT_NAMES[k]}</small></div>`;
+  const tile = (k, v) => `<div class="st-tile"><small>${k}</small><b>${v}</b></div>`;
   const cloud = typeof Cloud !== 'undefined';
-  // Status (Level, Rang, EXP, Turm, Rangliste) – mit Konto direkt in der Konto-Karte
+  const tw = (S.tower && S.tower.max) || 0;
+  const titleStyle = (() => { const r = P.title && typeof Titles !== 'undefined' && Titles.rarityOf(P.title); return r ? ` style="color:${r.c}"` : ''; })();
+  const titleFirst = P.title && typeof Titles !== 'undefined' && cloud && Cloud.user && Titles.firstOf(P.title) === Cloud.user.id ? '<span class="t-one">I.</span>' : '';
+  // Status – mit Konto direkt in der Konto-Karte. Oben das Wichtigste, der Rest unter „Alle Werte“.
   const statusInner = `
-    <div class="player-head">
+    <div class="st-hero">
       <div class="big-level">${P.level}<small>LEVEL</small></div>
-      <div class="kv">
-        ${cloud ? '' : `<b>NAME</b><span>${esc(P.name || '—')}</span>`}
-        <b>RANG</b><span>${rankOf(P.level)}-Rang Jäger</span>
-        <b>TITEL</b><span${(() => { const r = P.title && typeof Titles !== 'undefined' && Titles.rarityOf(P.title); return r ? ` style="color:${r.c};font-weight:600"` : ''; })()}>${P.title && typeof Titles !== 'undefined' && typeof Cloud !== 'undefined' && Cloud.user && Titles.firstOf(P.title) === Cloud.user.id ? '<span class="t-one">I.</span>' : ''}${esc(P.title || '—')}</span>
-        <b>SERIE</b><span>${S.stats.streak} Tage${S.stats.streak >= 3 ? ' 🔥' : ''}</span>
-        ${headStats()}
+      <div class="st-id">
+        <div class="st-rank">${rankOf(P.level)}-Rang Jäger</div>
+        <div class="st-title"${titleStyle}>${titleFirst}${esc(P.title || 'Noch kein Titel')}</div>
+        <div class="row between sub st-xp"><span>EXP</span><span>${P.xp} / ${need}</span></div>
+        ${bar(P.xp, need)}
       </div>
     </div>
-    <div class="row between mt sub"><span>EXP</span><span>${P.xp} / ${need}</span></div>
-    ${bar(P.xp, need)}
-    <div class="stats status-attrs" data-a="attrInfo">${STAT_ORDER.map(statRow).join('')}</div>
+    <div class="st-tiles">
+      ${tile('SERIE', `${S.stats.streak} ${S.stats.streak === 1 ? 'Tag' : 'Tage'}${S.stats.streak >= 3 ? ' 🔥' : ''}`)}
+      ${tile('XP', fmt(P.totalXp))}
+      ${tile('DUNGEONS', S.workouts.length)}
+      ${tile('TURM', tw ? `Welt ${tw}` : '—')}
+    </div>
+    <div class="st-attrs" data-a="attrInfo">${STAT_ORDER.map(attr).join('')}</div>
+    <details class="st-more" id="stMore"${statusMore ? ' open' : ''}>
+      <summary>Alle Werte</summary>
+      <div class="kv">
+        ${cloud ? '' : `<b>NAME</b><span>${esc(P.name || '—')}</span>`}
+        ${headStats()}
+      </div>
+    </details>
     ${typeof Tower !== 'undefined' ? Tower.statusRow() : ''}
     ${typeof Ranking !== 'undefined' ? Ranking.statusRow() : ''}`;
   return (cloud ? Cloud.statusHtml(statusInner) : `<section class="sys-window"><div class="win-title">STATUS</div>${statusInner}</section>`)
@@ -431,12 +502,13 @@ function vStatus() {
 
   <section class="sys-window">
     <div class="win-title">HEUTE</div>
-    <div class="row between"><span>Tägliche Quests</span><span class="orb">${qDone}/${qs.length}</span></div>${bar(qDone, qs.length, 'green')}
-    <div class="row between mt"><span>Kalorien</span><span>${fmt(t.kcal)} / ${S.settings.kcal} kcal</span></div>${bar(t.kcal, S.settings.kcal)}
-    <div class="row between mt"><span>Protein</span><span>${fmt(t.p)} / ${S.settings.protein} g</span></div>${bar(t.p, S.settings.protein, 'gold')}
-    <div class="row between mt"><span>Wasser</span><span>${fmt((day().water || 0) / 1000, 2)} / ${fmt(S.settings.waterGoal, 2)} L</span></div>${bar((day().water || 0) / 1000, S.settings.waterGoal)}
-    <div class="row between mt"><span>XP heute</span><span class="orb">${xpToday()}</span></div>
-    <div class="row between mt"><span>Dungeons (7 Tage)</span><span class="orb">${wk}</span></div>
+    <div class="today-grid">
+      <div class="today"><small>Quests</small><b>${qDone} / ${qs.length}</b>${bar(qDone, qs.length, 'green')}</div>
+      <div class="today"><small>Kalorien</small><b>${fmt(t.kcal)} / ${S.settings.kcal} kcal</b>${bar(t.kcal, S.settings.kcal)}</div>
+      <div class="today"><small>Protein</small><b>${fmt(t.p)} / ${S.settings.protein} g</b>${bar(t.p, S.settings.protein, 'gold')}</div>
+      <div class="today"><small>Wasser</small><b>${fmt((day().water || 0) / 1000, 2)} / ${fmt(S.settings.waterGoal, 2)} L</b>${bar((day().water || 0) / 1000, S.settings.waterGoal)}</div>
+    </div>
+    <div class="today-foot"><span>XP heute <b>${xpToday()}</b></span><span>Dungeons (7 Tage) <b>${wk}</b></span></div>
   </section>
 
   ${typeof Finance !== 'undefined' ? Finance.html() : ''}

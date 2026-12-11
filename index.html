@@ -29,20 +29,37 @@
 
 <main id="view"></main>
 
-<nav class="tabbar">
-  <button data-tab="status" class="active"><svg viewBox="0 0 24 24"><path d="M12 2l3 6 6 1-4.5 4.5L18 20l-6-3-6 3 1.5-6.5L3 9l6-1z"/></svg><span>Status</span></button>
-  <button data-tab="quests"><svg viewBox="0 0 24 24"><path d="M5 3h14v18l-7-4-7 4z"/></svg><span>Quests</span></button>
-  <button data-tab="dungeon"><svg viewBox="0 0 24 24"><path d="M3 10h2V7h3v10H5v-3H3zm18 0h-2V7h-3v10h3v-3h2zM8 11h8v2H8z"/></svg><span>Dungeon</span></button>
-  <button data-tab="food"><svg viewBox="0 0 24 24"><path d="M12 2c3 3 5 6 5 10a5 5 0 01-10 0c0-4 2-7 5-10zm0 8a2 2 0 00-2 2h2z"/></svg><span>Versorgung</span></button>
-  <button data-tab="gilde"><svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5zm0 4.2L10.6 10H7l2.9 2.1-1.1 3.4L12 13.4l3.2 2.1-1.1-3.4L17 10h-3.6z"/></svg><span>Gilde</span></button>
-  <button data-tab="rang"><svg viewBox="0 0 24 24"><path d="M7 3h10v2h3v3a4 4 0 01-4 4h-.3A5 5 0 0113 14.9V18h3v3H8v-3h3v-3.1A5 5 0 018.3 12H8a4 4 0 01-4-4V5h3zm-1 4v1a2 2 0 002 2V7zm12 0v3a2 2 0 002-2V7z"/></svg><span>Rangliste</span></button>
-  <button data-tab="log"><svg viewBox="0 0 24 24"><path d="M4 4h16v2H4zm0 5h16v2H4zm0 5h10v2H4zm0 5h10v2H4z"/></svg><span>Log</span></button>
+<nav class="tabbar" id="holo">
+  <div class="holo-scrim" data-holo="close"></div>
+  <div class="holo-panel" id="holoPanel" role="dialog" aria-label="Kontrollpanel" inert>
+    <div class="holo-frame">
+      <div class="holo-head"><span>[ SYSTEM ]</span><b>KONTROLLPANEL</b></div>
+      <div class="holo-quests" id="holoQuests"></div>
+      <div class="holo-grid">
+      <button style="--i:0" data-tab="status" class="active"><svg viewBox="0 0 24 24"><path d="M12 2l3 6 6 1-4.5 4.5L18 20l-6-3-6 3 1.5-6.5L3 9l6-1z"/></svg><span>Status</span></button>
+      <button style="--i:1" data-tab="quests"><svg viewBox="0 0 24 24"><path d="M5 3h14v18l-7-4-7 4z"/></svg><span>Quests</span></button>
+      <button style="--i:2" data-tab="dungeon"><svg viewBox="0 0 24 24"><path d="M3 10h2V7h3v10H5v-3H3zm18 0h-2V7h-3v10h3v-3h2zM8 11h8v2H8z"/></svg><span>Dungeon</span></button>
+      <button style="--i:3" data-tab="food"><svg viewBox="0 0 24 24"><path d="M12 2c3 3 5 6 5 10a5 5 0 01-10 0c0-4 2-7 5-10zm0 8a2 2 0 00-2 2h2z"/></svg><span>Versorgung</span></button>
+      <button style="--i:4" data-tab="gilde"><svg viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5zm0 4.2L10.6 10H7l2.9 2.1-1.1 3.4L12 13.4l3.2 2.1-1.1-3.4L17 10h-3.6z"/></svg><span>Gilde</span></button>
+      <button style="--i:5" data-tab="rang"><svg viewBox="0 0 24 24"><path d="M7 3h10v2h3v3a4 4 0 01-4 4h-.3A5 5 0 0113 14.9V18h3v3H8v-3h3v-3.1A5 5 0 018.3 12H8a4 4 0 01-4-4V5h3zm-1 4v1a2 2 0 002 2V7zm12 0v3a2 2 0 002-2V7z"/></svg><span>Rangliste</span></button>
+      <button style="--i:6" data-tab="log"><svg viewBox="0 0 24 24"><path d="M4 4h16v2H4zm0 5h16v2H4zm0 5h10v2H4zm0 5h10v2H4z"/></svg><span>Log</span></button>
+      <button style="--i:7" data-a="settings" data-holo="close"><svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.488.488 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg><span>System</span></button>
+      </div>
+    </div>
+  </div>
+  <div class="holo-beam"></div>
+  <div class="holo-dock">
+    <button class="holo-side" data-holo="status"><small>SERIE</small><b id="holoStreak">0 Tage</b></button>
+    <button class="holo-core" data-holo="toggle" aria-expanded="false" aria-controls="holoPanel" aria-label="Kontrollpanel öffnen"><i></i><span class="holo-ico" id="holoIco"></span><svg class="holo-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <button class="holo-side right" data-holo="quests"><small>QUESTS HEUTE</small><b id="holoQp">0/0</b></button>
+  </div>
 </nav>
 
 <div id="modal" class="modal hidden"><div class="modal-win sys-window"><div id="modalBody"></div></div></div>
 <div id="toasts"></div>
 <div id="levelup" class="levelup hidden"></div>
 
+<script src="icons.js"></script>
 <script src="data.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="app.js"></script>
