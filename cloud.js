@@ -4,8 +4,12 @@
    Backend: Supabase (Einrichtung: supabase/setup.sql)
    Die App bleibt "local-first": ohne Konto oder offline funktioniert alles lokal.
    ============================================================ */
-const CLOUD_URL = 'https://ymyuxqmyxekwhebcbgxh.supabase.co';
-const CLOUD_KEY = 'sb_publishable_USZg0jiCPQRbXQY1OkgDEQ_H3z2Tbys';  // öffentlich (publishable) – Schutz über RLS
+// Auf localhost/127.0.0.1 nutzt die App die lokale Supabase (supabase start), sonst die echte Cloud.
+const CLOUD_LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);
+const CLOUD_URL = CLOUD_LOCAL ? 'http://127.0.0.1:54321' : 'https://ymyuxqmyxekwhebcbgxh.supabase.co';
+const CLOUD_KEY = CLOUD_LOCAL
+  ? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH'   // Standard-Schlüssel der lokalen Supabase-CLI
+  : 'sb_publishable_USZg0jiCPQRbXQY1OkgDEQ_H3z2Tbys';  // öffentlich (publishable) – Schutz über RLS
 
 const Cloud = (() => {
   const APP_URL = location.origin + location.pathname.replace(/index\.html$/, '');
