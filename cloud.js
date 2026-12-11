@@ -427,7 +427,7 @@ const Cloud = (() => {
         <div class="seg" style="width:170px"><button class="${guildMode === 'total' ? 'on' : ''}" data-a="guildMode" data-v="total">Gesamt</button><button class="${guildMode === 'week' ? 'on' : ''}" data-a="guildMode" data-v="week">Woche</button></div>
       </div>
       ${podium}
-    </section>` + (typeof Ranking !== 'undefined' ? Ranking.card() : '') + raidHtml + (typeof Guild !== 'undefined' ? Guild.chatHtml() : '') + (typeof Duels !== 'undefined' ? Duels.html() : '') + `
+    </section>` + raidHtml + (typeof Guild !== 'undefined' ? Guild.chatHtml() : '') + (typeof Duels !== 'undefined' ? Duels.html() : '') + `
     <section class="sys-window">
       <div class="win-title">MITGLIEDER</div>
       ${list.map((g, i) => `<div class="member ${g.id === user.id ? 'me' : ''}" data-a="member" data-id="${esc(g.id)}">

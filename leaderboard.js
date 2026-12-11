@@ -76,8 +76,8 @@ const Ranking = (() => {
   function card() {
     if (!me()) return '';
     const m = myPlaces();
-    return `<section class="sys-window rank-card" data-a="rankOpen">
-      <div class="row between"><b class="orb" style="color:var(--gold);letter-spacing:1px">🏆 GLOBALE RANGLISTE</b><span class="sub">ansehen ›</span></div>
+    return `<section class="sys-window rank-card">
+      <div class="win-title">🏆 RANGLISTE</div>
       ${m ? `<div class="rk-places">
         <div><span>Global</span><b>#${m.global}</b><small>von ${m.of}</small></div>
         <div><span>In der Gilde</span><b>${m.inGuild ? '#' + m.inGuild : '—'}</b><small>${m.guildSize ? 'von ' + m.guildSize : ''}</small></div>
@@ -120,25 +120,26 @@ const Ranking = (() => {
         <b class="rk-val">${val(g)}</b>
       </div>`).join('') || '<p class="empty">Noch keine Gilden.</p>'}</div>`;
   }
-  function modalHtml() {
-    return `<div class="win-title">🏆 RANGLISTE</div>
+  function page() {
+    if (!me()) return `<section class="sys-window center"><div class="win-title">🏆 RANGLISTE</div>
+      <p class="sub">Melde dich an, um dich mit allen Spielern und Gilden zu vergleichen.</p>
+      <div class="row mt"><button class="btn primary grow" data-a="authOpen" data-v="signup">Konto erstellen</button><button class="btn grow" data-a="authOpen" data-v="login">Anmelden</button></div></section>`;
+    if (!data && Date.now() - at > 15000) load(true).then(() => { if (tab === 'rang') render(); });
+    return card() + `<section class="sys-window">
       <div class="seg" style="margin-bottom:8px"><button class="${view === 'players' ? 'on' : ''}" data-a="rankView" data-v="players">👤 Spieler</button><button class="${view === 'guilds' ? 'on' : ''}" data-a="rankView" data-v="guilds">⚔ Gilden</button></div>
       ${data ? (view === 'players' ? playersHtml() : guildsHtml()) : '<p class="center sub">Lade …</p>'}
-      <div class="row mt"><button class="btn ghost sm" data-a="rankReload">⟳ Aktualisieren</button><button class="btn primary grow" data-a="close">Schließen</button></div>`;
+      <div class="row mt"><button class="btn ghost sm grow" data-a="rankReload">⟳ Aktualisieren</button></div>
+    </section>`;
   }
-  const redraw = () => openModal(modalHtml());
-  A.rankOpen = async () => {
-    if (!me()) return toast('Melde dich an, um die Rangliste zu sehen.', 'red');
-    openModal(modalHtml());
-    await load(true); openModal(modalHtml());
-  };
+  const redraw = () => render();
+  A.rankOpen = () => { closeModal(); tab = 'rang'; window.scrollTo(0, 0); render(); if (me()) load(true).then(() => { if (tab === 'rang') render(); }); };
   A.rankView = ({ v }) => { view = v; redraw(); };
   A.rankSort = ({ v }) => { sortP = v; redraw(); };
   A.rankSortG = ({ v }) => { sortG = v; redraw(); };
   A.rankScope = ({ v }) => { scope = v; redraw(); };
-  A.rankReload = async () => { await load(true); redraw(); if (tab === 'status' || tab === 'gilde') render(); };
+  A.rankReload = async () => { await load(true); render(); };
 
-  setInterval(() => { if (!document.hidden && me()) load().then(() => { if (tab === 'status') render(); }); }, 5 * 60000);
+  setInterval(() => { if (!document.hidden && me()) load().then(() => { if (tab === 'status' || tab === 'rang') render(); }); }, 5 * 60000);
 
-  return { statusRow, card, load, myPlaces };
+  return { statusRow, page, load, myPlaces };
 })();

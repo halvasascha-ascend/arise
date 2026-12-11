@@ -340,7 +340,7 @@ function render() {
   if (S.penalty) { pb.classList.remove('hidden'); pb.innerHTML = S.penalty.choose ? '<b>STRAFZONE</b> · Wähle deine Strafe · XP −50 %' : `<b>STRAFZONE</b> · ${esc(S.penalty.name)} (${fmt(S.penalty.progress, 2)}/${S.penalty.target}) · XP −50 %`; }
   else pb.classList.add('hidden');
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-  const v = { status: vStatus, quests: vQuests, dungeon: vDungeon, food: vFood, gilde: () => typeof Cloud !== 'undefined' ? Cloud.guildView() : '', log: vLog }[tab]();
+  const v = { status: vStatus, quests: vQuests, dungeon: vDungeon, food: vFood, gilde: () => typeof Cloud !== 'undefined' ? Cloud.guildView() : '', rang: () => typeof Ranking !== 'undefined' ? Ranking.page() : '', log: vLog }[tab]();
   const kept = [...document.querySelectorAll('#view [data-keep]')].map(el => ({ id: el.id, value: el.value, focus: document.activeElement === el, s: el.selectionStart, e: el.selectionEnd }));
   const scrollY = window.scrollY;
   $('#view').innerHTML = v;

@@ -184,7 +184,7 @@ label.lbl{display:block;font-size:13px;color:var(--muted);letter-spacing:.06em;m
 .logline.green{color:var(--green)}
 
 /* Tabbar */
-.tabbar{position:fixed;bottom:0;left:0;right:0;z-index:30;display:grid;grid-template-columns:repeat(6,1fr);
+.tabbar{position:fixed;bottom:0;left:0;right:0;z-index:30;display:grid;grid-template-columns:repeat(7,1fr);
   background:rgba(5,7,15,.95);border-top:1px solid rgba(47,125,255,.4);padding-bottom:var(--safe-b);backdrop-filter:blur(8px)}
 .tabbar button{background:none;border:0;color:var(--muted);padding:8px 0 10px;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;cursor:pointer;min-width:0}
 .tabbar svg{width:22px;height:22px;fill:currentColor}
@@ -356,6 +356,7 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .chat-sys.support{color:var(--green);border-color:rgba(61,255,168,.4)}
 .tab-dot{position:absolute;top:4px;right:calc(50% - 22px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;line-height:1}
 .tabbar button{position:relative}
+.tabbar button span{font-size:10px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .admin-box{border-color:rgba(255,204,77,.5)}
 .admin-box::before,.admin-box::after{border-color:var(--gold)}
 .qp-x{flex:none;border:1px solid rgba(255,204,77,.35);background:none;color:var(--muted);font-size:12px;padding:4px 7px;border-radius:4px;margin-left:6px;cursor:pointer;font-family:inherit;white-space:nowrap}
@@ -509,7 +510,7 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 /* ---------- Globale Rangliste ---------- */
 .rank-status{display:flex;align-items:center;gap:10px;margin-top:10px;padding:8px 10px;border:1px solid rgba(255,204,77,.4);border-radius:var(--radius);background:rgba(255,204,77,.05);cursor:pointer}
 .rank-status .rk-ico{font-size:22px}
-.rank-card{cursor:pointer;border-color:rgba(255,204,77,.45)}
+.rank-card{border-color:rgba(255,204,77,.45)}
 .rk-places{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;text-align:center}
 .rk-places div{padding:6px 2px;border:1px solid rgba(127,147,184,.25);border-radius:6px;background:rgba(10,20,40,.4)}
 .rk-places span{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
@@ -519,7 +520,7 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .rk-chips button{flex:0 0 auto;padding:5px 10px;border-radius:14px;border:1px solid rgba(74,168,255,.35);background:none;color:var(--muted);font-weight:600;font-size:13px;white-space:nowrap}
 .rk-chips button.on{background:rgba(47,125,255,.3);color:#fff;border-color:rgba(74,168,255,.8)}
 .rk-me{margin:2px 0 6px;color:var(--gold)}
-.rk-list{max-height:52vh;overflow-y:auto}
+.rk-list{}
 .rk-row{display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid rgba(127,147,184,.12)}
 .rk-row.me{background:rgba(47,125,255,.14);border-radius:6px}
 .rk-name{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
