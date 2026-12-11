@@ -237,3 +237,15 @@ body.d2 .qc.ok i{background:rgba(61,255,168,.18)}
 body.d2 .qc > *:not(i){position:relative}
 body.d2 .qc{isolation:isolate}
 body.d2 .qc i{z-index:-1}
+
+/* Mitglieder-Profil: Tagesquests als kleine Tabelle */
+.qtab{margin:12px 0 4px;text-align:left}
+.qtab-h{display:flex;justify-content:space-between;font-family:'Orbitron';font-size:10px;letter-spacing:.15em;color:var(--muted);margin-bottom:4px}
+.qtab-h b{color:var(--gold)}
+.qtab table{width:100%;border-collapse:collapse;font-size:13px}
+.qtab td{padding:4px 0;border-bottom:1px solid rgba(127,227,255,.12)}
+.qtab td.qbar{width:34%;padding:4px 8px}
+.qtab td.qbar i{display:block;height:4px;border-radius:2px;background:#2f7dff}
+.qtab td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;color:#dce9ff}
+.qtab tr.ok td{color:#bfffe3}
+.qtab tr.ok td.qbar i{background:#3dffa8}

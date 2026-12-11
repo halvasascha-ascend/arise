@@ -191,25 +191,28 @@ const D2 = (() => {
 
   /* ---------------- Gilde: Tagesquests der Mitglieder ---------------- */
   let board = {}, boardAt = 0, boardLoading = false;
-  function loadBoard() {
+  function loadBoard(forModal) {
     if (boardLoading || Date.now() - boardAt < 60000 || !has('Cloud') || !Cloud.user || !Cloud.sb) return;
     boardLoading = true; boardAt = Date.now();
     Cloud.sb.rpc('guild_board').then(({ data, error }) => {
       boardLoading = false; if (error || !Array.isArray(data)) return;
       board = {}; data.forEach(x => { board[x.user_id] = x.board || []; });
-      if (tab === 'gilde') render();
+      // Profil offen? Dann Tabelle darin aktualisieren
+      const t = document.querySelector('#modalBody .qtab'), id = t && t.dataset.id;
+      if (forModal && t && id) t.outerHTML = boardTable(id);
     }, () => { boardLoading = false; });
   }
-  // Kompakte Zeile: je Quest ein kleiner Chip mit Füllstand
-  function boardHtml(id) {
+  // Kleine Detail-Tabelle im Mitglieder-Profil: heutige Tagesquests mit Stand
+  function boardTable(id) {
     let list = board[id];
-    if (Cloud.user && id === Cloud.user.id) { const k = today(), dd = S.days[k]; list = dd && dd.flags.rest ? [] : questSplit().core.map(q => ({ n: q.name, p: questProg(q, k), t: q.target, d: !!(dd && dd.flags['q_' + q.id]) })); }
-    if (!list || !list.length) return '';
-    const done = list.filter(q => q.d).length;
-    return `<div class="qb"><span class="qb-n${done === list.length ? ' all' : ''}">${done}/${list.length}</span>${list.map(q => {
-      const pc = Math.max(0, Math.min(100, Math.round((+q.p || 0) / (+q.t || 1) * 100)));
-      return `<span class="qc${q.d ? ' ok' : ''}" title="${esc(q.n)}: ${fmt(+q.p || 0, 2)} / ${fmt(+q.t || 0, 2)}"><i style="width:${q.d ? 100 : pc}%"></i>${esc(q.n)} <b>${q.d ? '✓' : fmt(+q.p || 0, 1) + '/' + fmt(+q.t || 0, 1)}</b></span>`;
-    }).join('')}</div>`;
+    if (has('Cloud') && Cloud.user && id === Cloud.user.id) { const k = today(), dd = S.days[k]; list = dd && dd.flags.rest ? [] : questSplit().core.map(q => ({ n: q.name, p: questProg(q, k), t: q.target, d: !!(dd && dd.flags['q_' + q.id]) })); }
+    else if (!(id in board)) { boardAt = 0; loadBoard(true); }
+    const done = (list || []).filter(q => q.d).length;
+    return `<div class="qtab" data-id="${esc(id)}"><div class="qtab-h"><span>TAGESQUESTS HEUTE</span>${list && list.length ? `<b>${done}/${list.length}</b>` : ''}</div>
+      ${list && list.length ? `<table>${list.map(q => {
+        const pc = Math.max(0, Math.min(100, Math.round((+q.p || 0) / (+q.t || 1) * 100)));
+        return `<tr class="${q.d ? 'ok' : ''}"><td>${esc(q.n)}</td><td class="qbar"><i style="width:${q.d ? 100 : pc}%"></i></td><td class="num">${q.d ? '✓' : fmt(+q.p || 0, 1) + ' / ' + fmt(+q.t || 0, 1)}</td></tr>`;
+      }).join('')}</table>` : '<p class="sub" style="margin:4px 0;font-size:12px">Heute noch nichts gemeldet.</p>'}</div>`;
   }
 
   /* ---------------- Dungeon ---------------- */
@@ -260,5 +263,5 @@ const D2 = (() => {
     if (on()) stripEmoji(document.getElementById('view'));
   };
   document.body.classList.toggle('d2', on());
-  return { on, ico, boardHtml, loadBoard };
+  return { on, ico, boardTable, loadBoard };
 })();
