@@ -139,6 +139,16 @@ function loseXP(n, reason) {
   log(`−${lost} XP · ${reason}`, 'red');
   return lost;
 }
+// Zurückgenommene Quest-XP: abziehen und das Tageslimit wieder freigeben
+function revokeXP(n, reason) {
+  if (!(n > 0)) return 0;
+  // Hat die Quest ein Level-Up ausgelöst, wird es mit zurückgenommen (sonst ließe sich XP über Abhaken/Entfernen erschleichen)
+  const P = S.player;
+  while (P.xp < n && P.level > 1) { P.level--; P.xp += xpNeed(P.level); }
+  const lost = loseXP(n, reason);
+  S.xpGain = S.xpGain || {}; S.xpGain[today()] = Math.max(0, (S.xpGain[today()] || 0) - n);
+  return lost;
+}
 function addStats(type, mult) {
   const g = STAT_GAIN[type]; if (!g) return;
   for (const k in g) S.player.stats[k] = Math.round((S.player.stats[k] + g[k] * mult) * 100) / 100;
@@ -242,18 +252,35 @@ function evaluateQuests() {
   for (const q of [...core, ...extra]) {
     const isExtra = extra.includes(q);
     const done = questProg(q, k) >= q.target;
+    d.qxp = d.qxp || {};
     if (done && !d.flags['q_' + q.id]) {
       d.flags['q_' + q.id] = 1;
-      // Pflicht-Quests: Standard-XP · Zusatz-Quests: Extra-XP
-      gainXP(xpMap[q.id] || 15, isExtra ? `Zusatz-Quest „${q.name}“` : `Quest „${q.name}“`); questStatGain(q, isExtra ? .8 : .5);
+      // Pflicht-Quests: Standard-XP · Zusatz-Quests: Extra-XP (vergebene Menge merken, für eine Rücknahme)
+      d.qxp[q.id] = gainXP(xpMap[q.id] || 15, isExtra ? `Zusatz-Quest „${q.name}“` : `Quest „${q.name}“`); questStatGain(q, isExtra ? .8 : .5);
+    } else if (!done && d.flags['q_' + q.id]) {
+      // Quest zurückgenommen: XP, Attribut und Raid-Treffer wieder abziehen
+      delete d.flags['q_' + q.id];
+      revokeXP(q.id in d.qxp ? d.qxp[q.id] : (xpMap[q.id] || 15), `Quest zurückgenommen: „${q.name}“`); delete d.qxp[q.id];
+      questStatGain(q, isExtra ? -.8 : -.5);
+      if (typeof Raid !== 'undefined' && Raid.unhit) Raid.unhit(q);
     }
     if (!done && !isExtra) all = false;                      // Zusatz-Quests sind freiwillig
   }
   if (all && !d.flags.questsDone) {
-    d.flags.questsDone = 1;
+    d.flags.questsDone = 1; const prevBest = S.stats.bestStreak;
     S.stats.streak++; S.stats.bestStreak = Math.max(S.stats.bestStreak, S.stats.streak); S.stats.questDays++;
-    gainXP(60 + Math.min(S.stats.streak, 30) * 2, `Tägliche Quests abgeschlossen · Serie ${S.stats.streak}`);
+    d.qxp = d.qxp || {}; d.qxp.__best = prevBest;
+    d.qxp.__all = gainXP(60 + Math.min(S.stats.streak, 30) * 2, `Tägliche Quests abgeschlossen · Serie ${S.stats.streak}`);
     addStats('daydone', 1);
+  } else if (!all && d.flags.questsDone) {
+    // Tagesabschluss zurückgenommen: Bonus-XP, Serie und Raid-Bonus wieder abziehen
+    delete d.flags.questsDone;
+    S.stats.streak = Math.max(0, S.stats.streak - 1); S.stats.questDays = Math.max(0, S.stats.questDays - 1);
+    if (d.qxp && '__best' in d.qxp) S.stats.bestStreak = d.qxp.__best;
+    revokeXP(d.qxp && '__all' in d.qxp ? d.qxp.__all : 0, 'Tagesabschluss zurückgenommen');
+    if (d.qxp) { delete d.qxp.__all; delete d.qxp.__best; }
+    addStats('daydone', -1);
+    if (typeof Raid !== 'undefined' && Raid.unhit) Raid.unhit(null);
   }
   checkAchievements();
   if (typeof Raid !== 'undefined') Raid.sync();
@@ -706,7 +733,14 @@ function lastSetsOf(name) {
   for (const w of S.workouts) { const e = w.exercises?.find(x => norm(x.name) === n); if (e) return e.sets; }
   return null;
 }
-function openDraft() { openModal(draftHtml(), () => { save(); render(); }); }
+// Dungeon gilt als begonnen, sobald etwas eingetragen ist – vorher wird er beim Schließen verworfen statt pausiert
+function draftStarted(d = S.draft) {
+  if (!d) return false;
+  return !!(d.duration || d.distance || (d.notes || '').trim() || d.name !== TYPES[d.type].def ||
+    (d.exercises || []).some(e => (e.name || '').trim() || (e.sets || []).some(x => x.r || x.w)));
+}
+function openDraft() { openModal(draftHtml(), () => { if (S.draft && !draftStarted()) S.draft = null; save(); render(); }); }
+A.draftCancel = () => { const go = () => { S.draft = null; closeModal(); save(); render(); }; if (draftStarted()) confirmBox('Dungeon abbrechen?', 'Alle Eingaben gehen verloren.', go, 'red'); else go(); };
 function redrawDraft() { const y = $('#modal .modal-win').scrollTop; $('#modalBody').innerHTML = draftHtml(); $('#modal .modal-win').scrollTop = y; }
 
 function draftHtml() {
@@ -743,7 +777,7 @@ function draftHtml() {
     h += `<button class="btn block mt" data-a="exAdd">+ Übung hinzufügen</button>`;
   }
   h += `<label class="lbl">Notizen</label><textarea class="input" rows="2" data-d="notes" placeholder="Wie lief's?">${esc(d.notes)}</textarea>
-  <div class="row mt"><button class="btn ghost grow" data-a="close">Pausieren</button><button class="btn primary grow" data-a="finishWorkout">Dungeon abschließen</button></div>`;
+  <div class="row mt">${draftStarted(d) ? '<button class="btn ghost grow" data-a="close">Pausieren</button>' : '<button class="btn ghost grow" data-a="draftCancel">Abbrechen</button>'}<button class="btn primary grow" data-a="finishWorkout">Dungeon abschließen</button></div>`;
   return h;
 }
 function setPath(obj, path, val) {

@@ -56,6 +56,8 @@ const D2 = (() => {
   function status() {
     const P = S.player, need = xpNeed(P.level), st = P.stats, cloud = has('Cloud');
     const pl = has('Ranking') && Ranking.myPlaces ? Ranking.myPlaces() : null;
+    // Ranglisten-Daten noch nicht geladen → im Hintergrund laden, danach neu zeichnen
+    if (!pl && has('Ranking') && cloud && Cloud.user && !D2.rankLoading && Date.now() - (D2.rankAt || 0) > 60000) { D2.rankLoading = true; D2.rankAt = Date.now(); Ranking.load(true).then(() => { D2.rankLoading = false; if (tab === 'status' && Ranking.myPlaces()) render(); }).catch(() => { D2.rankLoading = false; }); }
     const tw = (S.tower && S.tower.max) || 0, motto = S.profile && S.profile.motto;
     const rar = P.title && has('Titles') && Titles.rarityOf(P.title);
     const first = P.title && has('Titles') && cloud && Cloud.user && Titles.firstOf(P.title) === Cloud.user.id;

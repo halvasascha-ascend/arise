@@ -53,9 +53,33 @@ const Raid = (() => {
   /* ---------------- Treffer melden ---------------- */
   // Alle heute erledigten Quests, die noch nicht gemeldet wurden. Der Server zählt jede Quest nur einmal pro Tag.
   function sync() { clearTimeout(syncTimer); syncTimer = setTimeout(sendHits, 1200); }
+  // Quest zurückgenommen (q = null: Tagesabschluss) → gesendeten Treffer vom Server zurücknehmen lassen
+  function unhit(q) {
+    const k = today(), key = q ? qKey(q) : '__all';
+    if (!S.raidSent || S.raidSent.day !== k || !S.raidSent.keys.includes(key)) return;   // noch nicht gesendet → nichts zu tun
+    S.raidSent.keys = S.raidSent.keys.filter(x => x !== key);
+    S.raidUndo = S.raidUndo && S.raidUndo.day === k ? S.raidUndo : { day: k, keys: [] };
+    if (!S.raidUndo.keys.includes(key)) S.raidUndo.keys.push(key);
+    sync();
+  }
+  async function sendUndo() {
+    const k = today(); if (!S.raidUndo || S.raidUndo.day !== k || !S.raidUndo.keys.length) return 0;
+    let back = 0;
+    for (const key of [...S.raidUndo.keys]) {
+      const { data, error } = await sb().rpc('raid_unhit', { p_quest_key: key });
+      if (error) break;
+      S.raidUndo.keys = S.raidUndo.keys.filter(x => x !== key);
+      if (data && data.ok) back += data.damage;
+    }
+    save();
+    if (back) toast(`Raid: ${back} Schaden zurückgenommen`);
+    return back;
+  }
   async function sendHits() {
-    const r = R();
-    if (!ready() || !fightable(r) || cur.first_day || !navigator.onLine) return;
+    let r = R();
+    if (!ready() || !navigator.onLine) return;
+    if (await sendUndo()) await refresh(true);
+    r = R(); if (!fightable(r) || cur.first_day) return;
     const k = today(), d = S.days[k]; if (!d || d.flags.rest) return;
     S.raidSent = S.raidSent && S.raidSent.day === k ? S.raidSent : { day: k, keys: [] };
     const keys = questList().filter(q => d.flags['q_' + q.id]).map(qKey);
@@ -317,6 +341,6 @@ const Raid = (() => {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(true); });
 
   const zeroHitters = () => { if (!cur || !fightable(R())) return []; const hit = new Set((cur.ranking || []).map(x => x.user_id)); return (Cloud.members || []).filter(m => !hit.has(m.id)); };
-  return { zeroHitters, refresh, sync, html, mini, afterRender, reset: () => { cur = null; at = 0; shownPct = null; } };
+  return { zeroHitters, refresh, sync, unhit, html, mini, afterRender, reset: () => { cur = null; at = 0; shownPct = null; } };
 })();
 render();
