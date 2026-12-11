@@ -27,7 +27,7 @@ const deDate = k => parseDk(k).toLocaleDateString('de-DE', { weekday: 'short', d
 function defaultState() {
   return {
     v: 1, xpCurve: 2,
-    player: { name: '', level: 1, xp: 0, totalXp: 0, points: 0, title: '', stats: { str: 10, agi: 10, end: 10, vit: 10, int: 10 } },
+    player: { name: '', level: 1, xp: 0, totalXp: 0, points: 0, title: '', stats: { str: 10, agi: 10, end: 10, vit: 10, int: 10, wis: 10 } },
     settings: { kcal: 2500, protein: 150, carbs: 280, fat: 80, weight: 80, penaltyXp: 50, waterGoal: 2.5, macroMode: 'g', pct: { p: 30, c: 45, f: 25 }, quests: JSON.parse(JSON.stringify(DEFAULT_QUESTS)) },
     lastBackup: null,
     days: {}, workouts: [], prs: {}, foods: [], meals: [], recent: [],
@@ -68,6 +68,8 @@ function migrate(s) {
   migrateQuests(s);
   // Keine Attributpunkte mehr beim Level-Up: offene Punkte verfallen, Attribute wachsen nur durch Training
   if (s.player) s.player.points = 0;
+  // Neues Attribut Weisheit
+  if (s.player && s.player.stats && s.player.stats.wis == null) s.player.stats.wis = 10;
   // Klimmzüge in 1er-Schritten (−1 / +1 / +5)
   for (const q of (s.settings && s.settings.quests) || []) if (q.key === 'pullups' && q.step === 5) q.step = 1;
   // Alte Playlist (vorher von Hand eingetragen) → neue Standard-Playlist verwenden
@@ -140,6 +142,11 @@ function loseXP(n, reason) {
 function addStats(type, mult) {
   const g = STAT_GAIN[type]; if (!g) return;
   for (const k in g) S.player.stats[k] = Math.round((S.player.stats[k] + g[k] * mult) * 100) / 100;
+}
+// Quest-Attribut wachsen lassen (siehe questStat in data.js)
+function questStatGain(q, amount) {
+  const k = questStat(q), st = S.player.stats;
+  st[k] = Math.round(((st[k] || 10) + amount) * 100) / 100;
 }
 function checkAchievements() {
   for (const a of ACHIEVEMENTS) {
@@ -237,7 +244,7 @@ function evaluateQuests() {
     if (done && !d.flags['q_' + q.id]) {
       d.flags['q_' + q.id] = 1;
       // Pflicht-Quests: Standard-XP · Zusatz-Quests: Extra-XP
-      gainXP(xpMap[q.id] || 15, isExtra ? `Zusatz-Quest „${q.name}“` : `Quest „${q.name}“`); addStats('quest', isExtra ? .8 : .5);
+      gainXP(xpMap[q.id] || 15, isExtra ? `Zusatz-Quest „${q.name}“` : `Quest „${q.name}“`); questStatGain(q, isExtra ? .8 : .5);
     }
     if (!done && !isExtra) all = false;                      // Zusatz-Quests sind freiwillig
   }
@@ -245,7 +252,7 @@ function evaluateQuests() {
     d.flags.questsDone = 1;
     S.stats.streak++; S.stats.bestStreak = Math.max(S.stats.bestStreak, S.stats.streak); S.stats.questDays++;
     gainXP(60 + Math.min(S.stats.streak, 30) * 2, `Tägliche Quests abgeschlossen · Serie ${S.stats.streak}`);
-    addStats('quest', 2);
+    addStats('daydone', 1);
   }
   checkAchievements();
   if (typeof Raid !== 'undefined') Raid.sync();
@@ -366,7 +373,7 @@ function vStatus() {
   const P = S.player, need = xpNeed(P.level), st = P.stats;
   const t = dayTotals(today()), qs = questSplit().core, qDone = qs.filter(q => questProg(q) >= q.target).length;
   const weekAgo = Date.now() - 7 * 864e5, wk = S.workouts.filter(w => w.ts >= weekAgo).length;
-  const statRow = k => `<div class="stat"><span class="name">${STAT_NAMES[k]}</span><span class="row"><span class="val">${Math.floor(st[k])}</span></span></div>`;
+  const statRow = k => `<div class="stat"><span class="name">${STAT_ICONS[k]} ${STAT_NAMES[k]}</span><span class="row"><span class="val">${Math.floor(st[k] || 10)}</span></span></div>`;
   const unlocked = ACHIEVEMENTS.filter(a => S.achievements[a.id]);
   const locked = ACHIEVEMENTS.filter(a => !S.achievements[a.id]);
   const cloud = typeof Cloud !== 'undefined';
@@ -383,7 +390,7 @@ function vStatus() {
     </div>
     <div class="row between mt sub"><span>EXP</span><span>${P.xp} / ${need}</span></div>
     ${bar(P.xp, need)}
-    <div class="stats status-attrs">${['str', 'agi', 'end', 'vit', 'int'].map(statRow).join('')}</div>
+    <div class="stats status-attrs" data-a="attrInfo">${STAT_ORDER.map(statRow).join('')}</div>
     ${typeof Tower !== 'undefined' ? Tower.statusRow() : ''}
     ${typeof Ranking !== 'undefined' ? Ranking.statusRow() : ''}`;
   return (cloud ? Cloud.statusHtml(statusInner) : `<section class="sys-window"><div class="win-title">STATUS</div>${statusInner}</section>`)
@@ -497,7 +504,7 @@ function questRow(q, isExtra) {
   {
       const p = questProg(q), done = p >= q.target;
       return `<div class="quest ${done ? 'done' : ''}">
-        <span class="qname">${done ? '✔ ' : ''}${esc(q.name)} <span class="qxp">+${(questXPMap()[q.id] || 15)} XP</span></span>
+        <span class="qname">${done ? '✔ ' : ''}${esc(q.name)} <span class="qxp">+${(questXPMap()[q.id] || 15)} XP</span> <span class="qattr" title="${STAT_NAMES[questStat(q)]}">${STAT_ICONS[questStat(q)]} ${STAT_NAMES[questStat(q)].slice(0, 3)}</span></span>
         <span class="qprog">${fmt(p, 2)} / ${fmt(q.target, 2)} ${esc(q.unit)}</span>
         ${bar(p, q.target, done ? 'green' : '')}
         ${q.auto === 'water' ? `<div class="qbtns">
@@ -586,6 +593,17 @@ function showPenaltyIntro() {
     <p class="center sub">Bis die Strafquest erfüllt ist, werden alle XP-Gewinne halbiert.</p>
     <button class="btn red block mt" data-a="goPenalty">Annehmen</button>`);
 }
+A.attrInfo = () => {
+  const qs = questList();
+  openModal(`<div class="win-title">ATTRIBUTE</div>
+    <p class="sub center" style="margin-top:0">Deine Attribute wachsen durch das, was du wirklich tust – jede erledigte Quest stärkt ihr Attribut.</p>
+    ${STAT_ORDER.map(k => { const mine = qs.filter(q => questStat(q) === k); return `<div class="attr-info">
+      <div class="row between"><b>${STAT_ICONS[k]} ${STAT_NAMES[k]}</b><span class="orb">${Math.floor(S.player.stats[k] || 10)}</span></div>
+      <div class="sub" style="font-size:12px">${STAT_INFO[k]}</div>
+      ${mine.length ? `<div class="attr-q">Deine Quests: ${mine.map(q => esc(q.name)).join(' · ')}</div>` : ''}</div>`; }).join('')}
+    <p class="sub" style="font-size:12px">Dungeons zählen zusätzlich: Gym → Stärke, Cardio → Ausdauer, Sport → Agilität, Bodyweight → Stärke + Ausdauer.</p>
+    <button class="btn primary block" data-a="close">Schließen</button>`);
+};
 A.goPenalty = () => { closeModal(); tab = 'quests'; render(); };
 setInterval(() => {
   const el = $('#timer'); if (el) el.textContent = hms(msToMidnight());

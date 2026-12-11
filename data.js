@@ -32,10 +32,34 @@ const SPORTS = ['Fußball','Krav Maga','Boxen','Kickboxen','Basketball','Tennis'
 // Welche Attribute wachsen durch welche Aktivität
 const STAT_GAIN = {
   gym:{str:1,vit:.3}, bodyweight:{str:.5,end:.5}, cardio:{end:1,agi:.3},
-  sport:{agi:1,end:.5}, nutrition:{vit:.5}, quest:{int:.3,vit:.2}
+  sport:{agi:1,end:.5}, nutrition:{vit:.5}, daydone:{int:1}
 };
 
-const STAT_NAMES = {str:'STÄRKE',agi:'AGILITÄT',end:'AUSDAUER',vit:'VITALITÄT',int:'DISZIPLIN'};
+const STAT_NAMES = {str:'STÄRKE',agi:'AGILITÄT',end:'AUSDAUER',vit:'VITALITÄT',int:'DISZIPLIN',wis:'WEISHEIT'};
+const STAT_ORDER = ['str', 'end', 'agi', 'vit', 'wis', 'int'];
+const STAT_ICONS = {str:'💪',agi:'🤸',end:'🫀',vit:'💧',int:'🎯',wis:'🧠'};
+const STAT_INFO = {
+  str:'Kraftübungen: Liegestütze, Klimmzüge, Kniebeugen, Gym',
+  end:'Ausdauer: Schritte, Laufen, Rad, Plank, Cardio-Dungeons',
+  agi:'Beweglichkeit: Dehnen, Yoga, Sit-ups, Sport-Dungeons',
+  vit:'Körper versorgen: Wasser, Protein, Schlaf, kein Zucker',
+  wis:'Erfahrung: Lesen, Meditation, Tagebuch, Lernen',
+  int:'Durchziehen: Verzicht- und Finanz-Quests, alle Tagesquests geschafft'
+};
+// Welches Attribut eine Quest stärkt – aus Schlüssel, Name und Kategorie der Quest
+const QUEST_STAT_RULES = [
+  ['wis', /read|meditate|lesen|buch|meditat|journal|tagebuch|lern|sprach|vokabel|podcast|reflekt|dankbar|gebet|beten|studi|kurs|achtsam/],
+  ['vit', /water|protein|nosugar|sleep|wasser|trink|protein|zucker|schlaf|gemuse|obst|vitamin|kalorie|ernahr|fasten|alkohol|essen/],
+  ['str', /pushups|pullups|squats|liegestutz|klimmz|dips|kniebeug|squat|hantel|gewicht|kraft|gym/],
+  ['end', /steps|run|plank|schritt|lauf|jogg|gehen|rad|schwimm|plank|cardio|wander|spazier|treppe|ruder/],
+  ['agi', /stretch|situps|dehn|mobil|yoga|sit-?up|crunch|seil|tanz|ball|boxen|kampf|sport/],
+  ['int', /dungeon|nospend|expenses|nodelivery|kein|nicht|verzicht|spar|ausgab|aufraum|putz|kalt|aufsteh|handy|bildschirm/]
+];
+function questStat(q) {
+  const s = (q.key || '') + ' ' + String(q.name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  for (const [k, re] of QUEST_STAT_RULES) if (re.test(s)) return k;
+  return { sport: 'end', mind: 'wis', food: 'vit', drink: 'vit', finance: 'int' }[q.cat] || 'int';
+}
 
 // Strafzone: der Spieler wählt aus 3 Strafen (je eine pro Kategorie). Jede bedeutet ca. 30 Min. Einsatz.
 const PENALTY_CATS = { upper: '💪 Oberkörper', lower: '🦵 Unterkörper', cardio: '🫀 Ausdauer & Core' };
