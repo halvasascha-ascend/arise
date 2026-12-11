@@ -150,6 +150,17 @@ const D2 = (() => {
     }
     evaluateQuests(); save(); render();
   };
+  // Push / Support / Duell: erst Aktion wählen, dann Mitstreiter
+  const PICK = { push: ['PUSH', 'Wen willst du anfeuern?', 'guildPush'], support: ['SUPPORT', 'Wen unterstützt du? Deine Wiederholungen zählen bei ihm zur Hälfte.', 'guildSupport'], duel: ['DUELL', 'Wen forderst du heraus?', 'duelNew'] };
+  A.d2Pick = ({ v }) => {
+    const p = PICK[v]; if (!p || !has('Cloud') || !Cloud.user) return;
+    const ms = (Cloud.members || []).filter(g => g.id !== Cloud.user.id);
+    if (!ms.length) { toast('Noch keine Mitstreiter in der Gilde.'); return; }
+    openModal(`<div class="win-title">${p[0]}</div><p class="sub" style="margin:0 0 10px">${p[1]}</p>
+      <div class="d2-pick">${ms.map(g => `<button class="pick-row" data-a="d2PickGo" data-v="${v}" data-id="${esc(g.id)}">${Cloud.avatar(g.avatar_url, g.name, 36, has('Review') && Review.roleCls ? Review.roleCls(g.id) : '')}<span class="grow">${esc(g.name)}${has('Review') ? Review.tag(g.id) : ''}</span><span class="qp">LV ${g.level}</span></button>`).join('')}</div>
+      <button class="btn ghost mt" data-a="close" style="width:100%">Abbrechen</button>`);
+  };
+  A.d2PickGo = ({ v, id }) => { const p = PICK[v]; if (!p || !A[p[2]]) return; closeModal(); A[p[2]]({ id }); };
   A.d2Log = () => { closeModal(); tab = 'log'; render(); window.scrollTo(0, 0); };
   A.d2Design = ({ v }) => { S.settings.design = v === 'classic' ? 'classic' : 'v2'; save(); render(); A.d2Menu(); toast(v === 'classic' ? 'Klassisches Design aktiv' : 'Neues Design aktiv'); };
   A.goQuests = () => { tab = 'quests'; render(); window.scrollTo(0, 0); };
@@ -176,13 +187,50 @@ const D2 = (() => {
     });
   }
 
+  /* ---------------- Dungeon ---------------- */
+  const TYPE_IC = { gym: 'barbell', bodyweight: 'body', cardio: 'run', sport: 'swords' };
+  function dungeon() {
+    const dr = S.draft;
+    const prs = Object.values(S.prs).filter(p => p.bossDate).sort((a, b) => b.bossDate - a.bossDate).slice(0, 8);
+    const ws = S.workouts.slice(0, 20);
+    return (typeof Tower !== 'undefined' ? (Tower.d2Card ? Tower.d2Card() : Tower.card()) : '') + `
+    ${dr ? `<section class="sys-window"><div class="d2-h"><span>LAUFENDER DUNGEON</span></div>
+      <div class="li"><span class="tile">${ico(TYPE_IC[dr.type] || 'dungeon')}</span><div class="grow"><div class="qn">${esc(dr.name)}</div><div class="qp">seit ${Math.round((Date.now() - dr.start) / 60000)} Min.</div></div></div>
+      <div class="row mt"><button class="btn ghost grow" data-a="draftDiscard">Abbrechen</button><button class="btn primary grow" data-a="draftOpen">Fortsetzen</button></div></section>` : ''}
+    <div class="d2-h"><span>TRAINING EINTRAGEN</span></div>
+    <section class="sys-window list">${Object.entries(TYPES).map(([k, t]) => `<div class="li" data-a="newWorkout" data-type="${k}"><span class="tile">${ico(TYPE_IC[k] || 'dungeon')}</span><div class="grow"><div class="qn">${esc(t.label)}</div><div class="qp">${esc(t.desc)}</div></div>${ico('chev', 'chev')}</div>`).join('')}</section>
+    <details class="acc sys-window"><summary><span class="tile">${ico('crown')}</span><div class="grow"><div class="qn">Besiegte Bosse</div><div class="qp">${prs.length ? prs.length + ' persönliche Rekorde' : 'Schlage einen Rekord, um einen Boss zu besiegen'}</div></div>${ico('chev', 'chev')}</summary>
+      ${prs.map(p => `<div class="li"><div class="grow"><div class="qn">${esc(p.name)}</div><div class="qp">${p.metric === 'e1rm' ? `${fmt(p.w, 1)} kg × ${p.r} · e1RM ${fmt(p.value, 1)} kg` : `${p.r} Wdh.`}</div></div><span class="qp">${deDate(dk(new Date(p.bossDate)))}</span></div>`).join('')}</details>
+    <div class="d2-h"><span>LETZTE DUNGEONS</span><b>${S.workouts.length}</b></div>
+    <section class="sys-window list">${ws.map(w => `<div class="li d2-w"><span class="tile">${ico(TYPE_IC[w.type] || 'dungeon')}</span><div class="grow">
+        <div class="qn">${esc(w.name)}</div>
+        <div class="qp">${deDate(w.date)} · ${w.duration} Min. · ${INT_LABEL[w.intensity]} · Rang ${dungeonRank(w.xp)}${w.distance ? ` · ${fmt(w.distance, 2)} km` : ''}${w.bosses?.length ? ` · ${w.bosses.length} Boss` : ''}</div>
+        ${w.exercises?.length ? `<div class="qp">${w.exercises.map(e => `${esc(e.name)} ${e.sets.length}×`).join(' · ')}</div>` : ''}
+        ${typeof Review !== 'undefined' ? Review.badge(w) : ''}</div>
+        <div class="right"><span class="xp">${w.review && w.review.status === 'pending' ? 'prüft' : '+' + w.xp + ' XP'}</span><button class="d2-del" data-a="delWorkout" data-id="${w.id}" aria-label="Löschen">${ico('close', 's')}</button></div></div>`).join('')
+      || '<p class="sub center" style="margin:6px 0">Noch kein Training eingetragen.<br>Dein erstes Dungeon bringt XP und einen Titel.</p>'}</section>`;
+  }
+
   /* ---------------- Einhängen ---------------- */
-  const _vStatus = vStatus, _vQuests = vQuests, _render = render;
+  const _vStatus = vStatus, _vQuests = vQuests, _vDungeon = vDungeon, _render = render;
+  vDungeon = () => on() ? dungeon() : _vDungeon();
   vStatus = () => on() ? status() : _vStatus();
   vQuests = () => on() && !S.penalty ? quests() : _vQuests();   // Strafzone: bewährte Ansicht mit Strafwahl und Timer
+  // Aufklapper (Zusatzquests, Raid-Details, Mitglieder …) behalten ihren Zustand,
+  // auch wenn die Ansicht nach einer Eingabe neu gezeichnet wird
+  const accState = new Map();
+  const accKeys = () => [...document.querySelectorAll('#view details')].map((d, i) => [typeof tab !== 'undefined' ? tab : '', d.className, i].join('|'));
+  // Zustand beim Auf-/Zuklappen merken (toggle-Event bubbelt nicht → capture)
+  document.addEventListener('toggle', e => {
+    const d = e.target; if (!(d instanceof HTMLDetailsElement) || !d.closest('#view')) return;
+    const all = [...document.querySelectorAll('#view details')], i = all.indexOf(d);
+    if (i >= 0) accState.set(accKeys()[i], d.open);
+  }, true);
   render = function () {
     document.body.classList.toggle('d2', on());
     _render.apply(this, arguments);
+    const after = [...document.querySelectorAll('#view details')], keys1 = accKeys();
+    after.forEach((d, i) => { if (accState.has(keys1[i])) d.open = accState.get(keys1[i]); });
     tabIcons();
     if (on()) stripEmoji(document.getElementById('view'));
   };

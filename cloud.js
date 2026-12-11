@@ -466,19 +466,20 @@ const Cloud = (() => {
     </section>` + raidHtml + (typeof Guild !== 'undefined' ? Guild.chatHtml() : '') + (typeof Duels !== 'undefined' ? Duels.html() : '') + `
     <section class="sys-window">
       <div class="win-title">MITGLIEDER</div>
+      ${d2 ? `<div class="g2-acts"><button class="btn sm gold" data-a="d2Pick" data-v="push"><svg class="ic s" viewBox="0 0 24 24"><use href="#i-flame"/></svg>Push</button><button class="btn sm" data-a="d2Pick" data-v="support"><svg class="ic s" viewBox="0 0 24 24"><use href="#i-heart"/></svg>Support</button><button class="btn sm red" data-a="d2Pick" data-v="duel"><svg class="ic s" viewBox="0 0 24 24"><use href="#i-swords"/></svg>Duell</button></div>` : ''}
       ${(rows => !d2 || rows.length <= 3 ? rows.join('') : rows.slice(0, 3).join('') + `<details class="acc g2-all"><summary><div class="grow"><div class="qn">Alle ${rows.length} Mitglieder</div><div class="qp">Plätze 4 bis ${rows.length}</div></div><svg class="ic chev" viewBox="0 0 24 24"><use href="#i-chev"/></svg></summary>${rows.slice(3).join('')}</details>`)(list.map((g, i) => `<div class="member ${g.id === user.id ? 'me' : ''}" data-a="member" data-id="${esc(g.id)}">
         <span class="gpos ${i === 0 ? 'first' : ''}">${i === 0 ? '👑' : i + 1}</span>
-        ${avatarHtml(gAv(g), g.name, 56, (typeof Review !== 'undefined' && Review.roleCls ? Review.roleCls(g.id) : ''))}
+        ${avatarHtml(gAv(g), g.name, d2 ? 36 : 56, (typeof Review !== 'undefined' && Review.roleCls ? Review.roleCls(g.id) : ''))}
         <div class="grow" style="min-width:0">
           <div class="gname">${esc(g.name)}${g.id === user.id ? ' <span class="sub" style="font-size:12px">(du)</span>' : ''}${g.id === guildLeader ? ' <span class="lead">👑 Führer</span>' : ''}${typeof Review !== 'undefined' ? Review.tag(g.id) : ''}${g.penalty ? ' <span class="pen">⚠ Strafzone</span>' : ''}</div>
-          ${g.motto ? `<div class="sub mmotto">„${esc(g.motto)}“</div>` : (g.title ? `<div class="sub mmotto">${esc(g.title)}</div>` : '')}
-          <div class="mchips"><span class="rank-badge rank-${esc(g.rank)}" style="width:20px;height:20px;font-size:11px">${esc(g.rank)}</span><span>LV ${g.level}</span>${g.streak ? `<span>🔥 ${g.streak}</span>` : ''}<span class="sub">aktiv ${ago(new Date(g.updated_at).getTime())}</span></div>
-          ${g.id !== user.id ? `<div class="mact"><button class="btn sm gold" data-a="guildPush" data-id="${esc(g.id)}">Push</button><button class="btn sm" data-a="guildSupport" data-id="${esc(g.id)}">Support</button><button class="btn sm red" data-a="duelNew" data-id="${esc(g.id)}">Duell</button></div>` : ''}
+          ${d2 ? `<div class="qp">LV ${g.level}${g.streak ? ` · Serie ${g.streak}` : ''} · aktiv ${ago(new Date(g.updated_at).getTime())}</div>` : ''}${d2 ? '' : g.motto ? `<div class="sub mmotto">„${esc(g.motto)}“</div>` : (g.title ? `<div class="sub mmotto">${esc(g.title)}</div>` : '')}
+          ${d2 ? '' : `<div class="mchips"><span class="rank-badge rank-${esc(g.rank)}" style="width:20px;height:20px;font-size:11px">${esc(g.rank)}</span><span>LV ${g.level}</span>${g.streak ? `<span>🔥 ${g.streak}</span>` : ''}<span class="sub">aktiv ${ago(new Date(g.updated_at).getTime())}</span></div>`}
+          ${g.id !== user.id && !d2 ? `<div class="mact"><button class="btn sm gold" data-a="guildPush" data-id="${esc(g.id)}">Push</button><button class="btn sm" data-a="guildSupport" data-id="${esc(g.id)}">Support</button><button class="btn sm red" data-a="duelNew" data-id="${esc(g.id)}">Duell</button></div>` : ''}
         </div>
         <div class="gxp">${fmt(valOf(g))}<small>XP</small></div>
       </div>`)) || '<p class="empty">Lade Gilde…</p>'}
       <div class="row mt"><button class="btn sm gold grow" data-a="guildShare">📨 Mitstreiter einladen</button><button class="btn sm ghost" data-a="guildRefresh">⟳ Aktualisieren</button></div>
-      <p class="sub center" style="font-size:12px;margin:8px 0 0">💪 Push feuert an · 🤝 Support: deine Wiederholungen zählen bei ihm zur Hälfte</p>
+      <p class="sub center" style="font-size:12px;margin:8px 0 0">${d2 ? '' : '💪 '}Push feuert an · ${d2 ? "" : "🤝 "}Support: deine Wiederholungen zählen bei ihm zur Hälfte</p>
     </section>` + (typeof Guild !== 'undefined' ? Guild.adminHtml() : '') + (typeof Review !== 'undefined' ? Review.teamHtml() : '');
   }
   A.member = ({ id }) => {

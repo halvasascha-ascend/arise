@@ -60,7 +60,9 @@ const Duels = (() => {
   function html() {
     if (!ready()) return '';
     const mine = list.filter(d => d.challenger === me() || d.opponent === me());
-    const other = list.filter(d => !(d.challenger === me() || d.opponent === me()) && d.status === 'active');
+    const d2on = typeof D2 !== 'undefined' && D2.on();
+    // Design 2: auch offene Herausforderungen anderer zeigen (nur ansehen)
+    const other = list.filter(d => !(d.challenger === me() || d.opponent === me()) && (d.status === 'active' || (d2on && d.status === 'pending')));
     // Design 2: Kopfzeile mit beiden Profilbildern, „VS“ und Status-Chip wie im Prototyp
     const d2 = typeof D2 !== 'undefined' && D2.on();
     const avOf = (id, name) => { const m = (Cloud.members || []).find(g => g.id === id); const mine = Cloud.user && id === Cloud.user.id; return Cloud.avatar((mine && Cloud.myAvatar()) || (m && m.avatar_url), name || '?', 34, typeof Review !== 'undefined' && Review.roleCls ? Review.roleCls(id) : ''); };
@@ -104,7 +106,8 @@ const Duels = (() => {
     }).join('');
     return `<section class="sys-window duels">
       <div class="win-title">⚔ DUELLE</div>
-      ${rows || '<p class="sub center" style="margin:4px 0">Noch keine Duelle. Fordere einen Mitstreiter heraus – Knopf „Duell“ in der Mitgliederliste.</p>'}
+      ${rows || (d2on ? '<p class="sub center" style="margin:4px 0">Noch keine Duelle.</p>' : '<p class="sub center" style="margin:4px 0">Noch keine Duelle. Fordere einen Mitstreiter heraus – Knopf „Duell“ in der Mitgliederliste.</p>')}
+      ${d2on ? '<button class="btn ghost mt" data-a="d2Pick" data-v="duel" style="width:100%"><svg class="ic" viewBox="0 0 24 24"><use href="#i-swords"/></svg>Jemanden herausfordern</button>' : ''}
     </section>`;
   }
 

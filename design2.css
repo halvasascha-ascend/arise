@@ -179,3 +179,48 @@ body.d2 .dchip.on{color:var(--cyan)}
 body.d2 .dchip.red{color:var(--red)}
 body.d2 .dchip.off{opacity:.7}
 body.d2 .duels .duel > .sub{margin-left:0}
+
+/* Gilde kompakter */
+body.d2 .g2-head{gap:3px;margin-bottom:8px}
+body.d2 .g2-name{font-size:18px}
+body.d2 .g2-line{font-size:13px;gap:6px}
+body.d2 .g2-line .ic{width:14px;height:14px}
+body.d2 .g2-code{font-size:11px}
+body.d2 .g2-head .seg{margin-top:4px}
+body.d2 .g2-head .seg button{padding:6px}
+/* Mitglieder kompakt, Aktionen als eigene Leiste */
+body.d2 .g2-acts{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+body.d2 .g2-acts .btn{display:flex;align-items:center;justify-content:center;gap:5px;padding:8px 4px}
+body.d2 .member{display:flex;align-items:center;gap:10px;padding:7px 8px;margin:0;border-radius:8px;min-height:0}
+body.d2 .member .gpos{width:20px;font-size:13px;flex:none;text-align:center}
+body.d2 .member .gname{font-size:15px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.d2 .member .lead{font-size:11px}
+body.d2 .member .qp{font-size:12px;color:var(--muted)}
+body.d2 .member .gxp{font-size:14px}
+body.d2 .member .gxp small{font-size:9px}
+body.d2 .member + .member{border-top:1px solid var(--hair)}
+body.d2 .member.me{border-top-color:transparent}
+/* Auswahl-Dialog */
+body.d2 .d2-pick,.d2-pick{display:flex;flex-direction:column;max-height:55vh;overflow:auto}
+.pick-row{display:flex;align-items:center;gap:10px;width:100%;padding:8px 6px;background:none;border:0;border-bottom:1px solid var(--hair);color:inherit;font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.pick-row:active{background:var(--s2)}
+
+/* Dungeon wie im Prototyp */
+body.d2 .zenit{position:relative;overflow:hidden;padding:0}
+body.d2 .zenit .art{display:block;width:100%;height:180px}
+body.d2 .zenit .txt{padding:0 16px 16px;text-align:center;margin-top:-8px}
+body.d2 .zenit .z-k{font-family:'Orbitron';font-size:10px;letter-spacing:.22em}
+body.d2 .zenit .w{font-family:'Orbitron';font-size:26px;color:#fff;font-weight:900;letter-spacing:.06em}
+body.d2 .zenit .z-task{font-size:17px;margin:0 0 14px}
+body.d2 .zenit .btn{width:100%;display:flex;align-items:center;justify-content:center;gap:8px}
+body.d2 .zenit .btn[disabled]{opacity:.7;cursor:default}
+body.d2 .z-prog{display:flex;align-items:center;gap:12px;padding:12px 16px;cursor:pointer}
+body.d2 .z-prog .tower-bar{margin-top:6px}
+body.d2 .z-prog .btn{flex:none}
+body.d2 .list{padding:4px 16px}
+body.d2 .li{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--hair);cursor:pointer}
+body.d2 .li:last-child{border-bottom:0}
+body.d2 .li .qn{font-size:16px}
+body.d2 .d2-w{cursor:default;align-items:flex-start}
+body.d2 .d2-w .right{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+body.d2 .d2-del{background:none;border:0;color:var(--muted);padding:2px;cursor:pointer}

@@ -299,5 +299,41 @@ const Tower = (() => {
   }
   A.towHome = () => { tab = 'dungeon'; render(); window.scrollTo(0, 0); };
 
-  return { card, world, golden, unlocked, statusRow };
+  // Design 2: Turm-Karte wie im Prototyp (läuft eine Welt oder ist der Turm versiegelt, bleibt die bewährte Karte)
+  function d2Card() {
+    const t = T();
+    if (t.run || sealed()) return card();
+    const next = world(unlocked()), g = golden(), rest = usedToday(), done = t.max >= OPEN;
+    const ic = n => `<svg class="ic s" viewBox="0 0 24 24"><use href="#i-${n}"/></svg>`;
+    return `<section class="sys-window hero zenit">
+      <svg class="art" viewBox="0 0 336 180" aria-hidden="true">
+        <g fill="#7fe3ff" opacity=".5"><circle cx="40" cy="30" r="1"/><circle cx="290" cy="22" r="1.2"/><circle cx="250" cy="60" r=".8"/><circle cx="70" cy="80" r=".8"/><circle cx="300" cy="100" r="1"/><circle cx="25" cy="120" r=".9"/></g>
+        <ellipse cx="168" cy="170" rx="120" ry="16" fill="url(#g-halo)"/>
+        <path d="M40 180 L95 138 L128 158 L168 122 L208 158 L241 138 L296 180Z" fill="#0b1836"/>
+        <g transform="translate(168 0)">
+          <path d="M-8 16 L0 4 L8 16Z" fill="url(#g-blue)" filter="url(#f-glow)"/>
+          <path d="M-14 16 H14 L18 172 H-18Z" fill="url(#g-tower)" stroke="#2f7dff" stroke-opacity=".6"/>
+          <g stroke="#2f7dff" stroke-opacity=".35"><path d="M-14.6 40H14.6M-15.2 62H15.2M-15.8 84H15.8M-16.4 106H16.4M-17 128H17M-17.6 150H17.6"/></g>
+          <g fill="#1d3570"><rect x="-4" y="24" width="8" height="10" rx="4"/><rect x="-4" y="46" width="8" height="10" rx="4"/><rect x="-4" y="68" width="8" height="10" rx="4"/><rect x="-4" y="90" width="8" height="10" rx="4"/><rect x="-4" y="112" width="8" height="10" rx="4"/></g>
+          <g fill="#3dffa8" opacity=".55"><rect x="-4" y="156" width="8" height="12" rx="4"/></g>
+          <rect x="-4" y="134" width="8" height="10" rx="4" fill="#7fe3ff" filter="url(#f-glow)"/>
+          <path d="M22 139 H50" stroke="#7fe3ff" stroke-width="1.5" stroke-dasharray="2 3"/>
+          <text x="54" y="143" fill="#7fe3ff" font-family="Orbitron" font-size="10" letter-spacing="1.5">DU · WELT ${done ? t.max : next.n}</text>
+        </g>
+      </svg>
+      <div class="txt">
+        <div class="sub z-k">ZENIT · NÄCHSTES TOR</div>
+        <div class="w">WELT ${next.n}</div>
+        <div class="sub" style="margin:2px 0 4px">${esc(next.realm.name)} · ${label(next)}${g === next.n ? ' · golden' : ''}</div>
+        ${done ? `<div class="z-task">Welt ${OPEN} bezwungen! Die Welten ${OPEN + 1}–100 öffnen sich bald.</div>`
+          : `<div class="z-task">${next.parts.map(p => esc(p)).join('<br>')}</div>
+        ${rest ? `<button class="btn ghost" disabled>${ic('lock')}Heute schon betreten</button>
+        <div class="sub" style="margin-top:8px"><span class="xp">${next.xp} XP</span> · wieder offen in <b id="towRest">${hms(untilMidnight())}</b></div>`
+          : `<button class="btn primary" data-a="towWorld" data-n="${next.n}">${ic('swords')}Welt ${next.n} betreten</button>
+        <div class="sub" style="margin-top:8px"><span class="xp">${next.xp} XP</span> · 1 Versuch pro Tag</div>`}`}
+      </div>
+    </section>
+    <section class="sys-window z-prog" data-a="towOpen"><span class="tile">${ic('tower')}</span><div class="grow"><div class="qn">${t.max} von 100 Welten</div>${bar(t.max, 100, 'tower-bar')}</div>${t.max && !rest ? `<button class="btn sm gold" data-a="towWorld" data-n="${g}">Goldene Welt ${g}</button>` : `<svg class="ic chev" viewBox="0 0 24 24"><use href="#i-chev"/></svg>`}</section>`;
+  }
+  return { card, d2Card, world, golden, unlocked, statusRow };
 })();
