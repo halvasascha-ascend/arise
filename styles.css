@@ -506,3 +506,22 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .role-tag.mod{color:#dff3ff;background:rgba(63,182,255,.18);border:1px solid rgba(63,182,255,.6)}
 .chat-tabs{margin:0 0 8px}.chat-tabs .tdot{display:inline-block;min-width:16px;padding:0 5px;margin-left:4px;border-radius:8px;background:var(--red);color:#fff;font-size:11px;line-height:16px}
 .team-chat{border-color:rgba(255,204,77,.45)}.team-chat .win-title{color:var(--gold)}
+/* ---------- Globale Rangliste ---------- */
+.rank-status{display:flex;align-items:center;gap:10px;margin-top:10px;padding:8px 10px;border:1px solid rgba(255,204,77,.4);border-radius:var(--radius);background:rgba(255,204,77,.05);cursor:pointer}
+.rank-status .rk-ico{font-size:22px}
+.rank-card{cursor:pointer;border-color:rgba(255,204,77,.45)}
+.rk-places{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px;text-align:center}
+.rk-places div{padding:6px 2px;border:1px solid rgba(127,147,184,.25);border-radius:6px;background:rgba(10,20,40,.4)}
+.rk-places span{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.rk-places b{display:block;font-family:'Orbitron';font-size:20px;color:var(--gold)}
+.rk-places small{color:var(--muted);font-size:11px}
+.rk-chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:6px;scrollbar-width:thin}
+.rk-chips button{flex:0 0 auto;padding:5px 10px;border-radius:14px;border:1px solid rgba(74,168,255,.35);background:none;color:var(--muted);font-weight:600;font-size:13px;white-space:nowrap}
+.rk-chips button.on{background:rgba(47,125,255,.3);color:#fff;border-color:rgba(74,168,255,.8)}
+.rk-me{margin:2px 0 6px;color:var(--gold)}
+.rk-list{max-height:52vh;overflow-y:auto}
+.rk-row{display:flex;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid rgba(127,147,184,.12)}
+.rk-row.me{background:rgba(47,125,255,.14);border-radius:6px}
+.rk-name{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rk-sub{font-size:12px;display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden}
+.rk-val{font-family:'Orbitron';font-size:13px;color:var(--cyan);white-space:nowrap}

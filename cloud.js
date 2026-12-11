@@ -176,7 +176,8 @@ const Cloud = (() => {
       id: user.id, name: (P.name || 'Spieler').slice(0, 30), motto: ((S.profile && S.profile.motto) || '').slice(0, 80),
       level: P.level, rank: rankOf(P.level), title: P.title || '', total_xp: Math.round(P.totalXp),
       week_xp: Math.round(weekXP()), week_start: weekStart(today()), streak: S.stats.streak, best_streak: S.stats.bestStreak,
-      bosses: S.stats.bosses, dungeons: S.workouts.length, penalty: !!S.penalty
+      bosses: S.stats.bosses, dungeons: S.workouts.length, penalty: !!S.penalty,
+      tower: Math.min(100, Math.max(0, (S.tower && S.tower.max) || 0))
     };
     if (S.profile && S.profile.avatarUrl) row.avatar_url = S.profile.avatarUrl;
     else if (S.profile && S.profile.avatarUrl === '') row.avatar_url = null;
@@ -426,7 +427,7 @@ const Cloud = (() => {
         <div class="seg" style="width:170px"><button class="${guildMode === 'total' ? 'on' : ''}" data-a="guildMode" data-v="total">Gesamt</button><button class="${guildMode === 'week' ? 'on' : ''}" data-a="guildMode" data-v="week">Woche</button></div>
       </div>
       ${podium}
-    </section>` + raidHtml + (typeof Guild !== 'undefined' ? Guild.chatHtml() : '') + (typeof Duels !== 'undefined' ? Duels.html() : '') + `
+    </section>` + (typeof Ranking !== 'undefined' ? Ranking.card() : '') + raidHtml + (typeof Guild !== 'undefined' ? Guild.chatHtml() : '') + (typeof Duels !== 'undefined' ? Duels.html() : '') + `
     <section class="sys-window">
       <div class="win-title">MITGLIEDER</div>
       ${list.map((g, i) => `<div class="member ${g.id === user.id ? 'me' : ''}" data-a="member" data-id="${esc(g.id)}">

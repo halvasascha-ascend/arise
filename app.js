@@ -384,6 +384,7 @@ function vStatus() {
     <div class="row between mt sub"><span>EXP</span><span>${P.xp} / ${need}</span></div>
     ${bar(P.xp, need)}
     ${typeof Tower !== 'undefined' ? Tower.statusRow() : ''}
+    ${typeof Ranking !== 'undefined' ? Ranking.statusRow() : ''}
   </section>
 
   <section class="sys-window">
