@@ -383,17 +383,12 @@ function vStatus() {
     </div>
     <div class="row between mt sub"><span>EXP</span><span>${P.xp} / ${need}</span></div>
     ${bar(P.xp, need)}
+    <div class="stats status-attrs">${['str', 'agi', 'end', 'vit', 'int'].map(statRow).join('')}</div>
     ${typeof Tower !== 'undefined' ? Tower.statusRow() : ''}
     ${typeof Ranking !== 'undefined' ? Ranking.statusRow() : ''}`;
   return (cloud ? Cloud.statusHtml(statusInner) : `<section class="sys-window"><div class="win-title">STATUS</div>${statusInner}</section>`)
     + (typeof Review !== 'undefined' ? Review.statusCard() : '') + backupReminder() + `
 
-  <section class="sys-window">
-    <div class="win-title">ATTRIBUTE</div>
-    <div class="stats">${['str', 'agi', 'end', 'vit', 'int'].map(statRow).join('')}
-    </div>
-    <p class="sub">Attribute wachsen nur durch das, was du wirklich machst: Gym → Stärke, Cardio → Ausdauer, Sport → Agilität, Ernährungsziele → Vitalität, Quests → Disziplin.</p>
-  </section>
 
   <section class="sys-window">
     <div class="win-title">HEUTE</div>
