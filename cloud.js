@@ -365,21 +365,27 @@ const Cloud = (() => {
   }
   function chip() { document.querySelectorAll('.cloud-chip').forEach(el => { el.textContent = chipText(); el.dataset.st = user ? status : 'local'; }); }
 
-  function statusHtml() {
+  function statusHtml(inner = '') {
     const P = S.player, motto = S.profile && S.profile.motto;
-    let h = `<section class="sys-window profile-card" data-a="profile">
-      ${avatarHtml(myAvatar(), P.name, 64, 'glow')}
-      <div class="grow"><div class="pname">${esc(P.name || 'Spieler')}</div>
-        ${motto ? `<div class="sub pmotto">„${esc(motto)}“</div>` : ''}
-        <div class="cloud-chip" data-st="${user ? status : 'local'}">${chipText()}</div></div>
-      <span style="color:var(--cyan);font-size:20px">›</span></section>`;
-    if (typeof Raid !== 'undefined') h += Raid.mini();
+    let h = `<section class="sys-window account-card">
+      <div class="profile-card" data-a="profile">
+        ${avatarHtml(myAvatar(), P.name, 64, 'glow')}
+        <div class="grow"><div class="pname">${esc(P.name || 'Spieler')}</div>
+          ${motto ? `<div class="sub pmotto">„${esc(motto)}“</div>` : ''}
+          <div class="cloud-chip" data-st="${user ? status : 'local'}">${chipText()}</div></div>
+        <span style="color:var(--cyan);font-size:20px">›</span></div>
+      ${inner ? `<div class="account-status">${inner}</div>` : ''}
+    </section>`;
+    const raid = typeof Raid !== 'undefined' ? Raid.mini(true) : '';
     if (user && profile && profile.guild && guild.length) {
       const list = ranked(), pos = list.findIndex(g => g.id === user.id) + 1;
-      h += `<section class="sys-window guild-mini" data-a="goGuild">
-        <span class="orb gmini-name">⚔️ ${esc(guildName || 'GILDE')}</span>
-        <span class="mini-avatars">${list.slice(0, 4).map(g => avatarHtml(gAv(g), g.name, 28)).join('')}</span>
-        <span class="gmini-pos">Platz <b class="orb">${pos || '–'}</b>/${list.length}</span><span style="color:var(--cyan)">›</span></section>`;
+      h += `<section class="sys-window guild-box">
+        <div class="guild-mini" data-a="goGuild">
+          <span class="orb gmini-name">⚔️ ${esc(guildName || 'GILDE')}</span>
+          <span class="mini-avatars">${list.slice(0, 4).map(g => avatarHtml(gAv(g), g.name, 28)).join('')}</span>
+          <span class="gmini-pos">Platz <b class="orb">${pos || '–'}</b>/${list.length}</span><span style="color:var(--cyan)">›</span></div>
+        ${raid}
+      </section>`;
     } else if (user) h += `<section class="sys-window center guild-mini" data-a="goGuild"><span class="sub">Noch keine Gilde.</span>
       <span class="btn sm gold" style="margin-left:8px">⚔️ Gilde gründen / beitreten</span></section>`;
     return h;

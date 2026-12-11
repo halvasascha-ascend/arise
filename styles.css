@@ -526,3 +526,8 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .rk-name{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rk-sub{font-size:12px;display:flex;align-items:center;gap:4px;white-space:nowrap;overflow:hidden}
 .rk-val{font-family:'Orbitron';font-size:13px;color:var(--cyan);white-space:nowrap}
+/* Status: Konto + Status in einer Karte, Gilde + Raid in einer Karte */
+.account-card .profile-card{padding:0}
+.account-status{margin-top:12px;padding-top:12px;border-top:1px solid rgba(127,147,184,.18)}
+.guild-box .guild-mini{padding:0}
+.raid-mini.in{margin-top:10px;padding:8px 10px;border:1px solid rgba(255,59,92,.5);border-radius:var(--radius);background:rgba(255,59,92,.05)}

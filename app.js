@@ -369,13 +369,13 @@ function vStatus() {
   const statRow = k => `<div class="stat"><span class="name">${STAT_NAMES[k]}</span><span class="row"><span class="val">${Math.floor(st[k])}</span></span></div>`;
   const unlocked = ACHIEVEMENTS.filter(a => S.achievements[a.id]);
   const locked = ACHIEVEMENTS.filter(a => !S.achievements[a.id]);
-  return (typeof Cloud !== 'undefined' ? Cloud.statusHtml() : '') + (typeof Review !== 'undefined' ? Review.statusCard() : '') + backupReminder() + `
-  <section class="sys-window">
-    <div class="win-title">STATUS</div>
+  const cloud = typeof Cloud !== 'undefined';
+  // Status (Level, Rang, EXP, Turm, Rangliste) – mit Konto direkt in der Konto-Karte
+  const statusInner = `
     <div class="player-head">
       <div class="big-level">${P.level}<small>LEVEL</small></div>
       <div class="kv">
-        <b>NAME</b><span>${esc(P.name || '—')}</span>
+        ${cloud ? '' : `<b>NAME</b><span>${esc(P.name || '—')}</span>`}
         <b>RANG</b><span>${rankOf(P.level)}-Rang Jäger</span>
         <b>TITEL</b><span>${esc(P.title || '—')}</span>
         <b>SERIE</b><span>${S.stats.streak} Tage${S.stats.streak >= 3 ? ' 🔥' : ''}</span>
@@ -384,8 +384,9 @@ function vStatus() {
     <div class="row between mt sub"><span>EXP</span><span>${P.xp} / ${need}</span></div>
     ${bar(P.xp, need)}
     ${typeof Tower !== 'undefined' ? Tower.statusRow() : ''}
-    ${typeof Ranking !== 'undefined' ? Ranking.statusRow() : ''}
-  </section>
+    ${typeof Ranking !== 'undefined' ? Ranking.statusRow() : ''}`;
+  return (cloud ? Cloud.statusHtml(statusInner) : `<section class="sys-window"><div class="win-title">STATUS</div>${statusInner}</section>`)
+    + (typeof Review !== 'undefined' ? Review.statusCard() : '') + backupReminder() + `
 
   <section class="sys-window">
     <div class="win-title">ATTRIBUTE</div>

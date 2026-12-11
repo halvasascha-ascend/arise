@@ -253,15 +253,15 @@ const Raid = (() => {
   A.raidRefresh = () => refresh(true);
 
   /* ---------------- Widget im Status ---------------- */
-  function mini() {
+  function mini(inner) {
     const r = R(); if (!ready() || !r) return '';
-    const b = r.boss, P = pct(r);
-    return `<section class="sys-window raid-mini" data-a="raidGo" style="--bc:${esc(b.color || '#ff3b5c')}">
+    const b = r.boss, P = pct(r), tag = inner ? 'div' : 'section';
+    return `<${tag} class="${inner ? 'raid-mini in' : 'sys-window raid-mini'}" data-a="raidGo" style="--bc:${esc(b.color || '#ff3b5c')}">
       ${bossPic(b, 44)}
       <div class="grow" style="min-width:0">
         <div class="row between"><b class="raid-mname">${esc(b.name)}</b><span class="sub" style="font-size:12px;white-space:nowrap">${r.status === 'active' ? left(new Date(r.ends_at).getTime() - now()) : raging(r) ? '🔥 Raserei' : r.status === 'defeated' ? '✔ besiegt' : 'entkommen'}</span></div>
         <div class="bar ${raging(r) ? 'rage-bar' : 'raid-hp-mini'}"><i style="width:${raging(r) ? ragePct(r) : P}%"></i></div>
-      </div><span style="color:var(--red)">›</span></section>`;
+      </div><span style="color:var(--red)">›</span></${tag}>`;
   }
 
   /* ---------------- Trophäen ---------------- */
