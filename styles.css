@@ -548,3 +548,30 @@ body.penalty #bg{background:radial-gradient(ellipse at 50% -10%,rgba(255,59,92,.
 .pw-wrap .input{padding-right:46px}
 .pw-eye{position:absolute;right:4px;top:50%;transform:translateY(-50%);background:none;border:0;color:var(--muted);font-size:18px;padding:6px 8px;cursor:pointer;opacity:.55}
 .pw-eye.on{opacity:1;color:var(--cyan)}
+/* Titel & Sammlungen */
+.titles-card{cursor:pointer}
+.tchips{display:flex;flex-wrap:wrap;gap:6px}
+.tchip{font-size:13px;padding:3px 9px;border:1px solid var(--rc);border-radius:4px;color:var(--rc);background:color-mix(in srgb,var(--rc) 10%,transparent);cursor:pointer;white-space:nowrap}
+.tchip.eq{box-shadow:0 0 10px color-mix(in srgb,var(--rc) 55%,transparent);font-weight:700}
+.t-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 6px;text-align:center}
+.t-stats b{display:block;font-family:'Orbitron';font-size:20px;color:var(--gold)}
+.t-stats span{font-size:11px;color:var(--muted)}
+.t-legend{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.t-lg{display:grid;grid-template-columns:132px 1fr auto;gap:8px;align-items:center;font-size:12px}
+.t-lg b{color:var(--rc);font-family:'Orbitron';font-size:11px}
+.t-col{border:1px solid rgba(74,168,255,.18);border-radius:6px;padding:6px 10px;margin:6px 0;background:rgba(10,22,48,.4)}
+.t-col summary{display:flex;justify-content:space-between;cursor:pointer;list-style:none;padding:4px 0}
+.t-col summary::-webkit-details-marker{display:none}
+.t-row{display:flex;align-items:center;gap:8px;padding:7px 4px 7px 9px;border-left:3px solid color-mix(in srgb,var(--rc) 35%,transparent);margin:4px 0;opacity:.55}
+.t-row.on{opacity:1;border-left-color:var(--rc);cursor:pointer;background:color-mix(in srgb,var(--rc) 6%,transparent)}
+.t-row.master{border-left-width:5px}
+.t-row b{color:var(--rc)}
+.t-row .sub{font-size:12px}
+.t-rar{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--rc);opacity:.85}
+.t-first{color:#3dffa8}
+.t-prog{font-family:'Orbitron';font-size:11px;color:var(--muted);white-space:nowrap}
+.t-eq{font-size:11px;color:var(--gold);white-space:nowrap}
+.t-ok{color:var(--rc)}
+.t-lock{opacity:.6}
+.t-firsts{margin-top:8px}
+.modal-win{overflow-x:hidden}

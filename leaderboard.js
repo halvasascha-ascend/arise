@@ -144,5 +144,5 @@ const Ranking = (() => {
   // Eigene Zeile aus der Rangliste (Duelle, Raid-Schaden …) – null, solange nicht geladen
   function mine() { return data && me() ? (data.players.find(p => p.id === me()) || null) : null; }
 
-  return { statusRow, page, load, myPlaces, mine };
+  return { statusRow, page, load, myPlaces, mine, raw: () => data };
 })();

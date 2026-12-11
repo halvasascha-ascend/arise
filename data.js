@@ -123,28 +123,114 @@ const DEFAULT_QUESTS = [
 ];
 
 // Erfolge / Titel
+// =====================================================================
+// Titel & Sammlungen
+// Jeder Titel gehört zu einer Sammlung und hat eine Seltenheit (TITLE_RARITY in titles.js).
+// val(s) = aktueller Wert, n = Ziel  →  Fortschritt wird angezeigt (außer hide).
+// =====================================================================
+const qDaysOf = key => s => { const ids = s.settings.quests.filter(q => q.key === key).map(q => 'q_' + q.id); return ids.length ? Object.values(s.days).filter(d => d.flags && ids.some(i => d.flags[i])).length : 0; };
+const attrOf = k => s => Math.floor((s.player.stats || {})[k] || 10);
+const T_ = (col, id, title, desc, rar, val, n, extra) => ({ id, col, title, desc, rar, val, n, test: s => val(s) >= n, ...(extra || {}) });
+const nDungeons = s => s.workouts.length, nBosses = s => s.stats.bosses, nStreak = s => s.stats.bestStreak, nQDays = s => s.stats.questDays;
+const nKraft = s => s.workouts.filter(w => w.type === 'gym' || w.type === 'bodyweight').length;
+const nCardio = s => s.workouts.filter(w => w.type === 'cardio' || w.type === 'sport').length;
+const nDuels = s => s.stats.duelWins || 0, nSupports = s => s.stats.supports || 0, nPen = s => s.stats.penaltiesCleared;
 const ACHIEVEMENTS = [
-  {id:'first_dungeon',title:'Der Erwachte',desc:'Ersten Dungeon abgeschlossen',test:s=>s.workouts.length>=1},
-  {id:'dungeons10',title:'Dungeon-Gänger',desc:'10 Dungeons abgeschlossen',test:s=>s.workouts.length>=10},
-  {id:'dungeons50',title:'Raid-Veteran',desc:'50 Dungeons abgeschlossen',test:s=>s.workouts.length>=50},
-  {id:'boss1',title:'Bossbrecher',desc:'Ersten Rekord (Boss) besiegt',test:s=>s.stats.bosses>=1},
-  {id:'save1',title:'Erste Sparrate',desc:'Erste Einzahlung auf ein Sparziel',test:s=>(s.stats.deposits||0)>=1},
-  {id:'goal1',title:'Schatzmeister',desc:'Ein Sparziel zu 100 % erreicht',test:s=>(s.stats.goalsReached||0)>=1},
-  {id:'nospend30',title:'Sparfuchs',desc:'30 Tage ohne Spontankauf (gesamt)',test:s=>{const q=s.settings.quests.find(x=>x.key==='nospend');return !!q&&Object.values(s.days).filter(d=>d.flags&&d.flags['q_'+q.id]).length>=30;}},
-  {id:'duel1',title:'Duellant',desc:'Erstes Duell gewonnen',test:s=>(s.stats.duelWins||0)>=1},
-  {id:'duel5',title:'Gladiator',desc:'5 Duelle gewonnen',test:s=>(s.stats.duelWins||0)>=5},
-  {id:'support10',title:'Kamerad',desc:'10× einen Mitstreiter unterstützt',test:s=>(s.stats.supports||0)>=10},
-  {id:'support30',title:'Schildträger der Gilde',desc:'30× einen Mitstreiter unterstützt',test:s=>(s.stats.supports||0)>=30},
-  {id:'boss25',title:'Boss-Jäger',desc:'25 Rekorde gebrochen',test:s=>s.stats.bosses>=25},
-  {id:'streak7',title:'Unermüdlich',desc:'7 Tage Quest-Serie',test:s=>s.stats.bestStreak>=7},
-  {id:'streak30',title:'Eiserner Wille',desc:'30 Tage Quest-Serie',test:s=>s.stats.bestStreak>=30},
-  {id:'penalty_survivor',title:'Überlebender der Strafzone',desc:'Eine Strafquest abgeschlossen',test:s=>s.stats.penaltiesCleared>=1},
-  {id:'fighter',title:'Kämpfer',desc:'10 Kampfsport-Einheiten',test:s=>s.workouts.filter(w=>/krav|box|kampf/i.test(w.name)).length>=10},
-  {id:'striker',title:'Stürmer',desc:'10 Fußball-Einheiten',test:s=>s.workouts.filter(w=>/fußball/i.test(w.name)).length>=10},
-  {id:'fuel7',title:'Gut versorgt',desc:'7 Tage Proteinziel erreicht',test:s=>s.stats.proteinDays>=7},
-  {id:'rankD',title:'Rang D',desc:'Rang D erreichen',test:s=>s.player.level>=16},
-  {id:'rankC',title:'Rang C',desc:'Rang C erreichen',test:s=>s.player.level>=28},
-  {id:'rankB',title:'Rang B',desc:'Rang B erreichen',test:s=>s.player.level>=32},
-  {id:'rankA',title:'Rang A',desc:'Rang A erreichen',test:s=>s.player.level>=50},
-  {id:'rankS',title:'Herrscher',desc:'Rang S erreichen',test:s=>s.player.level>=70}
+  // 🌅 Erwachen
+  T_('start', 'first_dungeon', 'Der Erwachte', 'Ersten Dungeon abgeschlossen', 'common', nDungeons, 1),
+  T_('start', 'qday1', 'Ruf des Systems', 'Erste tägliche Quest komplett erfüllt', 'common', nQDays, 1),
+  T_('start', 'penalty_survivor', 'Überlebender der Strafzone', 'Eine Strafquest abgeschlossen', 'common', nPen, 1),
+  T_('start', 'boss1', 'Bossbrecher', 'Ersten Rekord (Boss) besiegt', 'common', nBosses, 1),
+  // ⚔ Dungeon-Pfad
+  T_('dungeon', 'dungeons10', 'Dungeon-Gänger', '10 Dungeons abgeschlossen', 'common', nDungeons, 10),
+  T_('dungeon', 'dungeons50', 'Raid-Veteran', '50 Dungeons abgeschlossen', 'rare', nDungeons, 50),
+  T_('dungeon', 'dungeons100', 'Torbrecher', '100 Dungeons abgeschlossen', 'epic', nDungeons, 100),
+  T_('dungeon', 'dungeons250', 'Herr der tausend Tore', '250 Dungeons abgeschlossen', 'legendary', nDungeons, 250),
+  T_('dungeon', 'kraft50', 'Eisenfaust', '50 Kraft-Dungeons (Gym oder Körpergewicht)', 'rare', nKraft, 50),
+  T_('dungeon', 'cardio50', 'Windläufer', '50 Ausdauer- oder Sport-Dungeons', 'rare', nCardio, 50),
+  T_('dungeon', 'fighter', 'Kämpfer', '10 Kampfsport-Einheiten', 'rare', s => s.workouts.filter(w => /krav|box|kampf/i.test(w.name)).length, 10),
+  T_('dungeon', 'striker', 'Stürmer', '10 Fußball-Einheiten', 'rare', s => s.workouts.filter(w => /fußball/i.test(w.name)).length, 10),
+  // 💀 Rekorde
+  T_('boss', 'boss10', 'Rekordjäger', '10 Rekorde gebrochen', 'rare', nBosses, 10),
+  T_('boss', 'boss25', 'Boss-Jäger', '25 Rekorde gebrochen', 'epic', nBosses, 25),
+  T_('boss', 'boss50', 'Grenzensprenger', '50 Rekorde gebrochen', 'legendary', nBosses, 50),
+  // 🔥 Beständigkeit
+  T_('streak', 'streak3', 'Funke', '3 Tage Quest-Serie', 'common', nStreak, 3),
+  T_('streak', 'streak7', 'Unermüdlich', '7 Tage Quest-Serie', 'common', nStreak, 7),
+  T_('streak', 'streak14', 'Lodernde Glut', '14 Tage Quest-Serie', 'rare', nStreak, 14),
+  T_('streak', 'streak30', 'Eiserner Wille', '30 Tage Quest-Serie', 'epic', nStreak, 30),
+  T_('streak', 'streak60', 'Unaufhaltsam', '60 Tage Quest-Serie', 'epic', nStreak, 60),
+  T_('streak', 'streak100', 'Die ewige Flamme', '100 Tage Quest-Serie', 'legendary', nStreak, 100),
+  T_('streak', 'streak365', 'Ein Jahr ohne Gnade', '365 Tage Quest-Serie', 'legendary', nStreak, 365),
+  // 📜 Diener des Systems
+  T_('system', 'qd10', 'Pflichtbewusst', '10 Tage alle Haupt-Quests erfüllt', 'common', nQDays, 10),
+  T_('system', 'qd50', 'Diener des Systems', '50 Tage alle Haupt-Quests erfüllt', 'rare', nQDays, 50),
+  T_('system', 'qd100', 'Auserwählter', '100 Tage alle Haupt-Quests erfüllt', 'epic', nQDays, 100),
+  T_('system', 'qd250', 'Hand des Systems', '250 Tage alle Haupt-Quests erfüllt', 'legendary', nQDays, 250),
+  // 💪 Stärke
+  T_('str', 'str15', 'Kraftprotz', 'Stärke 15', 'common', attrOf('str'), 15),
+  T_('str', 'str25', 'Eisenarm', 'Stärke 25', 'rare', attrOf('str'), 25),
+  T_('str', 'str40', 'Titanenkraft', 'Stärke 40', 'epic', attrOf('str'), 40),
+  T_('str', 'str60', 'Bezwinger der Schwerkraft', 'Stärke 60', 'legendary', attrOf('str'), 60),
+  // 🫀 Ausdauer
+  T_('end', 'end15', 'Zäher Hund', 'Ausdauer 15', 'common', attrOf('end'), 15),
+  T_('end', 'end25', 'Langstreckenwolf', 'Ausdauer 25', 'rare', attrOf('end'), 25),
+  T_('end', 'end40', 'Unermüdlicher Wanderer', 'Ausdauer 40', 'epic', attrOf('end'), 40),
+  T_('end', 'end60', 'Herz aus Stahl', 'Ausdauer 60', 'legendary', attrOf('end'), 60),
+  // 🤸 Agilität
+  T_('agi', 'agi15', 'Gelenkig', 'Agilität 15', 'common', attrOf('agi'), 15),
+  T_('agi', 'agi25', 'Schattentänzer', 'Agilität 25', 'rare', attrOf('agi'), 25),
+  T_('agi', 'agi40', 'Windklinge', 'Agilität 40', 'epic', attrOf('agi'), 40),
+  T_('agi', 'agi60', 'Phantom', 'Agilität 60', 'legendary', attrOf('agi'), 60),
+  // 💧 Vitalität
+  T_('vit', 'vit15', 'Gut im Saft', 'Vitalität 15', 'common', attrOf('vit'), 15),
+  T_('vit', 'vit25', 'Lebensquell', 'Vitalität 25', 'rare', attrOf('vit'), 25),
+  T_('vit', 'vit40', 'Unverwüstlich', 'Vitalität 40', 'epic', attrOf('vit'), 40),
+  T_('vit', 'vit60', 'Unsterblicher Körper', 'Vitalität 60', 'legendary', attrOf('vit'), 60),
+  T_('vit', 'water7', 'Hydriert', '7 Tage Wasserziel erreicht', 'common', qDaysOf('water'), 7),
+  T_('vit', 'water30', 'Quellwächter', '30 Tage Wasserziel erreicht', 'rare', qDaysOf('water'), 30),
+  T_('vit', 'water100', 'Herr der Gezeiten', '100 Tage Wasserziel erreicht', 'epic', qDaysOf('water'), 100),
+  T_('vit', 'fuel7', 'Gut versorgt', '7 Tage Proteinziel erreicht', 'common', s => s.stats.proteinDays, 7),
+  T_('vit', 'fuel30', 'Proteinmaschine', '30 Tage Proteinziel erreicht', 'rare', s => s.stats.proteinDays, 30),
+  T_('vit', 'fuel100', 'Muskelalchemist', '100 Tage Proteinziel erreicht', 'epic', s => s.stats.proteinDays, 100),
+  // 🧠 Weisheit
+  T_('wis', 'wis15', 'Wissbegierig', 'Weisheit 15', 'common', attrOf('wis'), 15),
+  T_('wis', 'wis25', 'Bücherwurm', 'Weisheit 25', 'rare', attrOf('wis'), 25),
+  T_('wis', 'wis40', 'Der Weise', 'Weisheit 40', 'epic', attrOf('wis'), 40),
+  T_('wis', 'wis60', 'Erleuchteter', 'Weisheit 60', 'legendary', attrOf('wis'), 60),
+  T_('wis', 'read10', 'Seitenwanderer', '10 Tage Lesen erfüllt', 'common', qDaysOf('read'), 10),
+  T_('wis', 'read50', 'Gelehrter', '50 Tage Lesen erfüllt', 'rare', qDaysOf('read'), 50),
+  T_('wis', 'read100', 'Hüter der Bibliothek', '100 Tage Lesen erfüllt', 'epic', qDaysOf('read'), 100),
+  T_('wis', 'med10', 'Stiller Geist', '10 Tage Meditation erfüllt', 'common', qDaysOf('meditate'), 10),
+  T_('wis', 'med50', 'Innere Ruhe', '50 Tage Meditation erfüllt', 'rare', qDaysOf('meditate'), 50),
+  T_('wis', 'med100', 'Zen-Meister', '100 Tage Meditation erfüllt', 'epic', qDaysOf('meditate'), 100),
+  // 🎯 Disziplin
+  T_('int', 'int15', 'Standhaft', 'Disziplin 15', 'common', attrOf('int'), 15),
+  T_('int', 'int25', 'Eiserne Disziplin', 'Disziplin 25', 'rare', attrOf('int'), 25),
+  T_('int', 'int40', 'Unbeugsam', 'Disziplin 40', 'epic', attrOf('int'), 40),
+  T_('int', 'int60', 'Meister der Selbstbeherrschung', 'Disziplin 60', 'legendary', attrOf('int'), 60),
+  T_('int', 'pen5', 'Kind der Strafzone', '5 Strafquests abgeschlossen', 'rare', nPen, 5),
+  T_('int', 'pen15', 'Der aus der Hölle kam', '15 Strafquests abgeschlossen', 'epic', nPen, 15),
+  // 💰 Schatzkammer
+  T_('finance', 'save1', 'Erste Sparrate', 'Erste Einzahlung auf ein Sparziel', 'common', s => s.stats.deposits || 0, 1),
+  T_('finance', 'dep25', 'Disziplinierter Sparer', '25 Einzahlungen auf Sparziele', 'rare', s => s.stats.deposits || 0, 25),
+  T_('finance', 'goal1', 'Schatzmeister', 'Ein Sparziel zu 100 % erreicht', 'rare', s => s.stats.goalsReached || 0, 1),
+  T_('finance', 'goal3', 'Hüter des Goldes', '3 Sparziele zu 100 % erreicht', 'epic', s => s.stats.goalsReached || 0, 3),
+  T_('finance', 'nospend30', 'Sparfuchs', '30 Tage ohne Spontankauf (gesamt)', 'rare', qDaysOf('nospend'), 30),
+  T_('finance', 'nospend100', 'Der Asket', '100 Tage ohne Spontankauf (gesamt)', 'legendary', qDaysOf('nospend'), 100),
+  // ⚔ Arena
+  T_('arena', 'duel1', 'Duellant', 'Erstes Duell gewonnen', 'common', nDuels, 1),
+  T_('arena', 'duel5', 'Gladiator', '5 Duelle gewonnen', 'rare', nDuels, 5),
+  T_('arena', 'duel15', 'Champion der Arena', '15 Duelle gewonnen', 'epic', nDuels, 15),
+  T_('arena', 'duel30', 'Der Unbesiegte', '30 Duelle gewonnen', 'legendary', nDuels, 30),
+  // 🛡 Gemeinschaft
+  T_('guild', 'support10', 'Kamerad', '10× einen Mitstreiter unterstützt', 'common', nSupports, 10),
+  T_('guild', 'support30', 'Schildträger der Gilde', '30× einen Mitstreiter unterstützt', 'rare', nSupports, 30),
+  T_('guild', 'support100', 'Herz der Gilde', '100× einen Mitstreiter unterstützt', 'epic', nSupports, 100),
+  // 👑 Ränge (Fortschritt bleibt verborgen)
+  T_('rank', 'rankD', 'Rang D', 'Rang D erreichen', 'rare', s => s.player.level, 16, { hide: true }),
+  T_('rank', 'rankC', 'Rang C', 'Rang C erreichen', 'epic', s => s.player.level, 28, { hide: true }),
+  T_('rank', 'rankB', 'Rang B', 'Rang B erreichen', 'epic', s => s.player.level, 32, { hide: true }),
+  T_('rank', 'rankA', 'Rang A', 'Rang A erreichen', 'legendary', s => s.player.level, 50, { hide: true }),
+  T_('rank', 'rankS', 'Herrscher', 'Rang S erreichen', 'legendary', s => s.player.level, 70, { hide: true })
 ];

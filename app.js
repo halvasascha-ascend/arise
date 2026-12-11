@@ -152,8 +152,9 @@ function checkAchievements() {
   for (const a of ACHIEVEMENTS) {
     if (!S.achievements[a.id] && a.test(S)) {
       S.achievements[a.id] = Date.now();
-      log(`Titel freigeschaltet: „${a.title}“`, 'gold');
-      toast(`Neuer Titel: ${a.title}`, 'gold');
+      const rn = typeof Titles !== 'undefined' ? Titles.RAR(a.rar || 'common').n : '';
+      log(`Titel freigeschaltet: „${a.title}“${rn ? ' · ' + rn : ''}`, 'gold');
+      toast(`Neuer Titel${rn ? ' · ' + rn : ''}: ${a.title}`, 'gold');
       if (!S.player.title) S.player.title = a.title;
     }
   }
@@ -406,8 +407,6 @@ function vStatus() {
   const t = dayTotals(today()), qs = questSplit().core, qDone = qs.filter(q => questProg(q) >= q.target).length;
   const weekAgo = Date.now() - 7 * 864e5, wk = S.workouts.filter(w => w.ts >= weekAgo).length;
   const statRow = k => `<div class="stat"><span class="name">${STAT_ICONS[k]} ${STAT_NAMES[k]}</span><span class="row"><span class="val">${Math.floor(st[k] || 10)}</span></span></div>`;
-  const unlocked = ACHIEVEMENTS.filter(a => S.achievements[a.id]);
-  const locked = ACHIEVEMENTS.filter(a => !S.achievements[a.id]);
   const cloud = typeof Cloud !== 'undefined';
   // Status (Level, Rang, EXP, Turm, Rangliste) – mit Konto direkt in der Konto-Karte
   const statusInner = `
@@ -416,7 +415,7 @@ function vStatus() {
       <div class="kv">
         ${cloud ? '' : `<b>NAME</b><span>${esc(P.name || '—')}</span>`}
         <b>RANG</b><span>${rankOf(P.level)}-Rang Jäger</span>
-        <b>TITEL</b><span>${esc(P.title || '—')}</span>
+        <b>TITEL</b><span${(() => { const r = P.title && typeof Titles !== 'undefined' && Titles.rarityOf(P.title); return r ? ` style="color:${r.c};font-weight:600"` : ''; })()}>${esc(P.title || '—')}</span>
         <b>SERIE</b><span>${S.stats.streak} Tage${S.stats.streak >= 3 ? ' 🔥' : ''}</span>
         ${headStats()}
       </div>
@@ -441,15 +440,7 @@ function vStatus() {
   </section>
 
   ${typeof Finance !== 'undefined' ? Finance.html() : ''}
-  <section class="sys-window">
-    <div class="win-title">TITEL</div>
-    <div class="chips">
-      ${unlocked.map(a => `<span class="chip ${P.title === a.title ? 'active' : ''}" data-a="setTitle" data-t="${esc(a.title)}" title="${esc(a.desc)}">${esc(a.title)}</span>`).join('')}${(S.extraTitles || []).map(t => `<span class="chip raid-title ${P.title === t.title ? 'active' : ''}" data-a="setTitle" data-t="${esc(t.title)}">${esc(t.badge)} ${esc(t.title)}</span>`).join('')}${unlocked.length || (S.extraTitles || []).length ? '' : '<span class="sub">Noch keine Titel – schließe deinen ersten Dungeon ab.</span>'}
-    </div>
-    <details class="mt"><summary class="sub">Gesperrte Titel (${locked.length})</summary>
-      <div class="chips mt">${locked.map(a => `<span class="chip locked">${esc(a.title)} · ${esc(a.desc)}</span>`).join('')}</div>
-    </details>
-  </section>
+  ${typeof Titles !== 'undefined' ? Titles.statusCard() : ''}
 
   ${musicBtn()}
   <div class="row">
@@ -484,7 +475,7 @@ A.musicSave = () => {
   S.settings.musicUrl = v; save(); closeModal(); toast(v ? '🎵 Eigene Playlist gespeichert' : '🎵 ARISE-Playlist von Sascha'); render();
 };
 A.musicReset = () => { S.settings.musicUrl = ''; save(); closeModal(); toast('🎵 ARISE-Playlist von Sascha'); render(); };
-A.setTitle = ({ t }) => { S.player.title = t; save(); render(); toast(`Titel ausgerüstet: ${t}`); };
+A.setTitle = ({ t }) => { S.player.title = t; save(); if (document.querySelector('.t-legend')) A.titlesOpen(); else render(); toast(`Titel ausgerüstet: ${t}`); };
 
 /* ---------------- View: Quests ---------------- */
 function msToMidnight() { const n = new Date(), m = new Date(n); m.setHours(24, 0, 0, 0); return m - n; }

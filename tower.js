@@ -274,7 +274,7 @@ const Tower = (() => {
   // Titel für die Bosse (laufen über die normalen Titel/Erfolge)
   for (let n = 10; n <= OPEN; n += 10) {
     const b = W[n][4];
-    ACHIEVEMENTS.push({ id: 'tower' + n, title: bossTitle(b), desc: `Welt ${n} im Turm (Boss „${b}“) bezwungen`, test: s => !!(s.tower && s.tower.max >= n) });
+    ACHIEVEMENTS.push({ id: 'tower' + n, col: 'tower', rar: n >= 50 ? 'legendary' : n >= 30 ? 'epic' : 'rare', title: bossTitle(b), desc: `Welt ${n} im Turm (Boss „${b}“) bezwungen`, val: s => (s.tower && s.tower.max) || 0, n, test: s => !!(s.tower && s.tower.max >= n) });
   }
 
   // Timer im laufenden Lauf
