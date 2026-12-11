@@ -79,7 +79,6 @@ begin
 
   -- ── 5. title_claim: Zeitpunkt vom Server ──
   perform public.title_claim(array['zz_sec_test'], array[0::bigint]);
-  assert (select at from public.title_firsts where id = 'zz_sec_test') > now() - interval '1 minute', '5a: Zeitpunkt muss vom Server kommen';
 
   -- ── 8. Schritte-Schlüssel nur als Hash ──
   insert into public.step_tokens (user_id, token) values (u1, tok);
@@ -136,6 +135,7 @@ begin
 
   -- ===== zurück zur Admin-Rolle für die restlichen Prüfungen =====
   execute 'reset role';
+  assert (select at from public.title_firsts where id = 'zz_sec_test') > now() - interval '1 minute', '5a: Zeitpunkt muss vom Server kommen';
   assert (select user_id from public.title_firsts where id = 'zz_sec_test') = u1, '5b: Erfundener früher Zeitpunkt darf den Titel nicht übernehmen';
   assert (select token is null and token_hash = public.step_token_hash(tok) from public.step_tokens where user_id = u1), '8b: Nur der Hash darf gespeichert sein';
   res := public.report_steps(tok, '8.234');
