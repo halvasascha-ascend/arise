@@ -189,6 +189,29 @@ const D2 = (() => {
     });
   }
 
+  /* ---------------- Gilde: Tagesquests der Mitglieder ---------------- */
+  let board = {}, boardAt = 0, boardLoading = false;
+  function loadBoard() {
+    if (boardLoading || Date.now() - boardAt < 60000 || !has('Cloud') || !Cloud.user || !Cloud.sb) return;
+    boardLoading = true; boardAt = Date.now();
+    Cloud.sb.rpc('guild_board').then(({ data, error }) => {
+      boardLoading = false; if (error || !Array.isArray(data)) return;
+      board = {}; data.forEach(x => { board[x.user_id] = x.board || []; });
+      if (tab === 'gilde') render();
+    }, () => { boardLoading = false; });
+  }
+  // Kompakte Zeile: je Quest ein kleiner Chip mit Füllstand
+  function boardHtml(id) {
+    let list = board[id];
+    if (Cloud.user && id === Cloud.user.id) { const k = today(), dd = S.days[k]; list = dd && dd.flags.rest ? [] : questSplit().core.map(q => ({ n: q.name, p: questProg(q, k), t: q.target, d: !!(dd && dd.flags['q_' + q.id]) })); }
+    if (!list || !list.length) return '';
+    const done = list.filter(q => q.d).length;
+    return `<div class="qb"><span class="qb-n${done === list.length ? ' all' : ''}">${done}/${list.length}</span>${list.map(q => {
+      const pc = Math.max(0, Math.min(100, Math.round((+q.p || 0) / (+q.t || 1) * 100)));
+      return `<span class="qc${q.d ? ' ok' : ''}" title="${esc(q.n)}: ${fmt(+q.p || 0, 2)} / ${fmt(+q.t || 0, 2)}"><i style="width:${q.d ? 100 : pc}%"></i>${esc(q.n)} <b>${q.d ? '✓' : fmt(+q.p || 0, 1) + '/' + fmt(+q.t || 0, 1)}</b></span>`;
+    }).join('')}</div>`;
+  }
+
   /* ---------------- Dungeon ---------------- */
   const TYPE_IC = { gym: 'barbell', bodyweight: 'body', cardio: 'run', sport: 'swords' };
   function dungeon() {
@@ -237,5 +260,5 @@ const D2 = (() => {
     if (on()) stripEmoji(document.getElementById('view'));
   };
   document.body.classList.toggle('d2', on());
-  return { on, ico };
+  return { on, ico, boardHtml, loadBoard };
 })();

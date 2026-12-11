@@ -88,6 +88,7 @@ const Guild = (() => {
       const q = S.settings.quests.find(x => (x.key || 'q:' + x.id) === s.quest_key);
       if (!q) continue;
       d.q[q.id] = (d.q[q.id] || 0) + Number(s.amount);
+      d.sup = d.sup || {}; d.sup[q.id] = (d.sup[q.id] || 0) + Number(s.amount);   // fremder Anteil: zählt nicht fürs eigene Attribut
       changed = true;
       log(`🤝 ${s.from_name || 'Ein Mitstreiter'} hat dich unterstützt: +${fmt(s.amount, 2)} ${q.name}`, 'green');
       toast(`🤝 ${s.from_name || 'Ein Mitstreiter'} unterstützt dich: +${fmt(s.amount, 2)} ${q.name}`, 'gold');
@@ -204,6 +205,9 @@ const Guild = (() => {
     closeModal(); toast(`🤝 Gesendet: +${fmt(data.amount, 2)} für ${nameOf(id)}`, 'gold');
     S.stats.supports = (S.stats.supports || 0) + 1;
     gainXP(10, `Support für ${nameOf(id)}`, { noPenalty: true });
+    // Die Wiederholungen hat der Unterstützer gemacht → sein Attribut wächst (wie bei einer erledigten Quest)
+    const sq = (S.settings.quests || []).find(x => (x.key || 'q:' + x.id) === key) || { key, name: ($('#supQ option:checked') || {}).textContent || key };
+    questStatGain(sq, .5);
     log(`🤝 ${nameOf(id)} unterstützt (+${fmt(data.amount, 2)})`, 'green'); save(); refresh(true);
   };
 

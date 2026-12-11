@@ -16,12 +16,20 @@ const Duels = (() => {
   const xpOf = id => ((Cloud.members || []).find(g => g.id === id) || {}).total_xp || 0;
 
   /* ---------------- Tagesstand an den Server melden ---------------- */
+  let lastBoard = '';
   function sync() { clearTimeout(logTimer); logTimer = setTimeout(sendLog, 1500); }
   async function sendLog() {
     if (!Cloud.user || !Cloud.sb || !navigator.onLine) return;
     const k = today(), d = S.days[k] || { flags: {} };
     const quests = questList().filter(q => d.flags['q_' + q.id]).length;
     const all = !!d.flags.questsDone, workouts = S.workouts.filter(w => w.date === k).length;
+    // Tagesquests mit Fortschritt für die Gilden-Übersicht (Name, Stand, Ziel, erledigt)
+    if (!d.flags.rest) {
+      const { core } = questSplit();
+      const board = core.slice(0, 12).map(q => ({ n: String(q.name).slice(0, 24), p: Math.round(questProg(q, k) * 100) / 100, t: q.target, d: !!d.flags['q_' + q.id] }));
+      const bsig = k + JSON.stringify(board);
+      if (bsig !== lastBoard) { const r = await sb().rpc('log_board', { p_board: board }); if (!r.error) lastBoard = bsig; }
+    }
     const sig = `${k}|${quests}|${all}|${workouts}`;
     if (sig === lastLog) return;
     const { error } = await sb().rpc('log_day', { p_quests: quests, p_all: all, p_workouts: workouts });

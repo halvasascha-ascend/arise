@@ -256,12 +256,16 @@ function evaluateQuests() {
     if (done && !d.flags['q_' + q.id]) {
       d.flags['q_' + q.id] = 1;
       // Pflicht-Quests: Standard-XP · Zusatz-Quests: Extra-XP (vergebene Menge merken, für eine Rücknahme)
-      d.qxp[q.id] = gainXP(xpMap[q.id] || 15, isExtra ? `Zusatz-Quest „${q.name}“` : `Quest „${q.name}“`); questStatGain(q, isExtra ? .8 : .5);
+      d.qxp[q.id] = gainXP(xpMap[q.id] || 15, isExtra ? `Zusatz-Quest „${q.name}“` : `Quest „${q.name}“`);
+      // Attribut wächst nur mit dem eigenen Anteil – Support-Wiederholungen zählen beim Unterstützer (siehe A.supSend)
+      const sup = (d.sup && d.sup[q.id]) || 0, own = Math.min(1, Math.max(0, questProg(q, k) - sup) / q.target);
+      d.qstat = d.qstat || {}; d.qstat[q.id] = Math.round((isExtra ? .8 : .5) * own * 100) / 100;
+      questStatGain(q, d.qstat[q.id]);
     } else if (!done && d.flags['q_' + q.id]) {
       // Quest zurückgenommen: XP, Attribut und Raid-Treffer wieder abziehen
       delete d.flags['q_' + q.id];
       revokeXP(q.id in d.qxp ? d.qxp[q.id] : (xpMap[q.id] || 15), `Quest zurückgenommen: „${q.name}“`); delete d.qxp[q.id];
-      questStatGain(q, isExtra ? -.8 : -.5);
+      questStatGain(q, -(d.qstat && q.id in d.qstat ? d.qstat[q.id] : (isExtra ? .8 : .5))); if (d.qstat) delete d.qstat[q.id];
       if (typeof Raid !== 'undefined' && Raid.unhit) Raid.unhit(q);
     }
     if (!done && !isExtra) all = false;                      // Zusatz-Quests sind freiwillig
