@@ -53,7 +53,7 @@ ACHIEVEMENTS.push({ id: 'col_all', col: 'rank', master: true, rar: 'legendary', 
 if (typeof S !== 'undefined' && S && S.achievements && S.titlesV !== 1) {
   let n = 0;
   for (let pass = 0; pass < 3; pass++) for (const a of ACHIEVEMENTS) { try { if (!S.achievements[a.id] && a.test(S)) { S.achievements[a.id] = Date.now(); n++; } } catch { /* Daten fehlen */ } }
-  S.titlesV = 1; save();
+  S.titlesV = 1; save({ fromCloud: true });   // nur lokal merken – nicht als Änderung markieren (sonst Spielstand-Konflikt)
   if (n) setTimeout(() => toast(`🏅 ${n} Titel aus deinem bisherigen Fortschritt freigeschaltet`, 'gold'), 1500);
 }
 
