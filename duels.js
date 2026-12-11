@@ -61,8 +61,13 @@ const Duels = (() => {
     if (!ready()) return '';
     const mine = list.filter(d => d.challenger === me() || d.opponent === me());
     const other = list.filter(d => !(d.challenger === me() || d.opponent === me()) && d.status === 'active');
+    // Design 2: Kopfzeile mit beiden Profilbildern, „VS“ und Status-Chip wie im Prototyp
+    const d2 = typeof D2 !== 'undefined' && D2.on();
+    const avOf = (id, name) => { const m = (Cloud.members || []).find(g => g.id === id); const mine = Cloud.user && id === Cloud.user.id; return Cloud.avatar((mine && Cloud.myAvatar()) || (m && m.avatar_url), name || '?', 34, typeof Review !== 'undefined' && Review.roleCls ? Review.roleCls(id) : ''); };
+    const chip = d => d.status === 'active' ? '<span class="dchip on">läuft</span>' : d.status === 'pending' ? '<span class="dchip">offen</span>' : d.status === 'disputed' ? '<span class="dchip red">strittig</span>' : '<span class="dchip off">beendet</span>';
     const rows = [...mine, ...other].slice(0, 8).map(d => {
-      const vs = `<b>${esc(d.a_name || '?')}</b> <span class="sub">vs.</span> <b>${esc(d.b_name || '?')}</b>`;
+      const vs = d2 ? `<div class="dhead">${avOf(d.challenger, d.a_name)}<span class="vs">VS</span>${avOf(d.opponent, d.b_name)}<div class="grow dnames"><b>${esc(d.a_name || '?')}</b><span class="sub"> · </span><b>${esc(d.b_name || '?')}</b></div>${chip(d)}</div>`
+        : `<b>${esc(d.a_name || '?')}</b> <span class="sub">vs.</span> <b>${esc(d.b_name || '?')}</b>`;
       const custom = d.goal === 'custom';
       const info = `${custom ? '✍ Individuell' : GOALS[d.goal]} · ${dayTxt(d.days)} · Pott ${d.stake * 2} XP${!custom && d.mode === 'target' ? ` · Ziel ${d.target}` : ''}`;
       const deal = custom ? `<div class="duel-deal">„${esc(d.custom || '')}“</div>` : '';

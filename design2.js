@@ -9,7 +9,9 @@ const D2 = (() => {
   const on = () => (S.settings.design || 'v2') !== 'classic';
   const ico = (n, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-${n}"/></svg>`;
   const STAT_IC = { str: 'str', end: 'end', agi: 'agi', vit: 'vit', wis: 'wis', int: 'dis' };
-  const has = n => typeof window[n] !== 'undefined';
+  // Module (Cloud, Raid, Titles …) sind mit const deklariert und hängen nicht an window → typeof direkt prüfen
+  const MODS = { Cloud: () => typeof Cloud, Raid: () => typeof Raid, Titles: () => typeof Titles, Finance: () => typeof Finance, Ranking: () => typeof Ranking, Review: () => typeof Review };
+  const has = n => MODS[n] ? MODS[n]() !== 'undefined' : false;
   const cap = s => s.charAt(0) + s.slice(1).toLowerCase();
 
   /* ---------------- Bausteine ---------------- */
@@ -25,17 +27,17 @@ const D2 = (() => {
   function questRow(q, xpMap) {
     const p = questProg(q), done = p >= q.target, xp = xpMap[q.id] || 15, st = questStat(q);
     const water = q.auto === 'water', auto = q.auto && !water;
-    const chkA = done || auto ? '' : water ? ' data-a="waterFull"' : ` data-a="qFull" data-id="${esc(q.id)}"`;
+    const chkA = auto ? '' : ` data-a="d2Tick" data-id="${esc(q.id)}"`;
     const steps = water ? [['-250', '−0,25'], ['250', '+0,25'], ['500', '+0,5']].map(([v, l]) => `<button class="${v[0] === '-' ? '' : 'pl'}" data-a="water" data-v="${v}">${l}</button>`).join('') + '<button data-a="waterCustom" aria-label="Eigene Menge">' + ico('edit', 's') + '</button>'
       : auto ? `<span class="auto">${q.auto === 'dungeon' ? 'Hakt sich ab, sobald du heute einen Dungeon abschließt.' : 'Wird aus „Versorgung“ berechnet.'}</span>`
       : `<button data-a="qAdd" data-id="${esc(q.id)}" data-v="${-q.step}">−${fmt(q.step, 2)}</button><button class="pl" data-a="qAdd" data-id="${esc(q.id)}" data-v="${q.step}">+${fmt(q.step, 2)}</button><button class="pl" data-a="qAdd" data-id="${esc(q.id)}" data-v="${q.step * 5}">+${fmt(q.step * 5, 2)}</button><button data-a="qCustom" data-id="${esc(q.id)}" aria-label="Eigene Menge">${ico('edit', 's')}</button>`
         + (/schritt/i.test(q.name) && has('Cloud') && Cloud.configured() ? `<span class="health">${Cloud.stepsButton()}</span>` : '');
     return `<div class="mq${done ? ' done' : ''}">
-      <div class="row"><button class="chk"${chkA} aria-label="${done ? 'Erledigt' : 'Als erledigt abhaken'}">${ico('check')}</button>
+      <div class="row"><button class="chk"${chkA} aria-label="${done ? 'Haken entfernen' : 'Als erledigt abhaken'}">${ico('check')}</button>
         <div class="grow"><div class="qn">${esc(q.name)}</div><div class="qp">${fmt(p, 2)} / ${fmt(q.target, 2)} ${esc(q.unit)} · ${cap(STAT_NAMES[st])}</div></div>
         <span class="xp">+${xp}</span></div>
       ${mini(p, q.target)}
-      ${done && !water ? '' : `<div class="steps">${steps}</div>`}
+      <div class="steps">${steps}</div>
     </div>`;
   }
   function questLists() {
@@ -130,6 +132,24 @@ const D2 = (() => {
     <div class="seg"><button class="${on() ? 'on' : ''}" data-a="d2Design" data-v="v2">Neu</button><button class="${on() ? '' : 'on'}" data-a="d2Design" data-v="classic">Klassisch</button></div>
     <p class="sub center" style="font-size:13px">Gilt nur für dieses Konto. Du kannst jederzeit zurückwechseln.</p>
     <button class="btn primary block mt" data-a="close">Schließen</button>`);
+  // Haken: abhaken setzt die Menge aufs Ziel; erneut tippen stellt die Menge von vorher wieder her (sonst 0).
+  // Bereits vergebene XP bleiben – wie beim Zurückzählen mit „−“ in der klassischen Ansicht.
+  A.d2Tick = ({ id }) => {
+    const q = questList().find(x => x.id === id); if (!q || (q.auto && q.auto !== 'water')) return;
+    const d = day(), water = q.auto === 'water', goal = water ? Math.round(S.settings.waterGoal * 1000) : q.target;
+    const cur = water ? (d.water || 0) : (d.q[id] || 0);
+    d.prev = d.prev || {};
+    if (questProg(q) < q.target) {                       // abhaken
+      d.prev[id] = cur;
+      if (water) { waterAdd(goal - cur); return; }
+      d.q[id] = goal;
+    } else {                                             // Haken entfernen
+      const p = d.prev[id] || 0, back = p < goal ? p : 0;
+      if (water) d.water = back; else d.q[id] = back;
+      delete d.prev[id];
+    }
+    evaluateQuests(); save(); render();
+  };
   A.d2Log = () => { closeModal(); tab = 'log'; render(); window.scrollTo(0, 0); };
   A.d2Design = ({ v }) => { S.settings.design = v === 'classic' ? 'classic' : 'v2'; save(); render(); A.d2Menu(); toast(v === 'classic' ? 'Klassisches Design aktiv' : 'Neues Design aktiv'); };
   A.goQuests = () => { tab = 'quests'; render(); window.scrollTo(0, 0); };

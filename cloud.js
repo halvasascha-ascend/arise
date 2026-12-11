@@ -436,7 +436,7 @@ const Cloud = (() => {
       <div class="row"><input id="guildCode2" class="input grow" placeholder="z. B. ARISE-7KQ2XM" autocapitalize="characters"><button class="btn" data-a="guildJoin" data-src="guildCode2">Anfragen</button></div>
       <p class="sub center" style="font-size:13px">Der Gildenführer muss deine Anfrage annehmen.</p>
     </section>`;
-    const list = ranked();
+    const list = ranked(), d2 = typeof D2 !== 'undefined' && D2.on();
     const top = [list[1], list[0], list[2]];
     const raidHtml = typeof Raid !== 'undefined' ? Raid.html() : '';
     const podium = list.length >= 2 ? `<div class="podium">${top.map((g, i) => {
@@ -451,16 +451,22 @@ const Cloud = (() => {
     }).join('')}</div>` : '';
     return `<section class="sys-window">
       <div class="win-title">⚔️ GILDE</div>
-      <div class="row between" style="margin-bottom:6px">
+      ${d2 ? `<div class="g2-head">
+        <div class="g2-name"${canRename() ? ' data-a="guildRename"' : ''}>${esc(gTitle())}${canRename() ? ' <svg class="ic s gedit" viewBox="0 0 24 24"><use href="#i-edit"/></svg>' : ''}</div>
+        <div class="g2-line"><svg class="ic s" viewBox="0 0 24 24"><use href="#i-guild"/></svg>${list.length} Mitglied${list.length === 1 ? '' : 'er'}</div>
+        ${leaderName() ? `<div class="g2-line"><svg class="ic s" viewBox="0 0 24 24"><use href="#i-crown"/></svg>Führer: ${esc(leaderName())}</div>` : ''}
+        <div class="g2-line"><svg class="ic s" viewBox="0 0 24 24"><use href="#i-lock"/></svg>Code: <span class="orb g2-code">${esc(profile.guild)}</span></div>
+        <div class="seg"><button class="${guildMode === 'total' ? 'on' : ''}" data-a="guildMode" data-v="total">Gesamt</button><button class="${guildMode === 'week' ? 'on' : ''}" data-a="guildMode" data-v="week">Woche</button></div>
+      </div>` : `<div class="row between" style="margin-bottom:6px">
         <div style="min-width:0"><div class="gtitle" data-a="guildRename">${esc(gTitle())}${canRename() ? ' <span class="gedit">✎</span>' : ''}</div>
           <div class="sub" style="font-size:13px"><span class="orb" style="font-size:11px;color:var(--gold)">${esc(profile.guild)}</span> · ${list.length} Mitglied${list.length === 1 ? '' : 'er'}${leaderName() ? ` · 👑 ${esc(leaderName())}` : ''}</div></div>
         <div class="seg" style="width:170px"><button class="${guildMode === 'total' ? 'on' : ''}" data-a="guildMode" data-v="total">Gesamt</button><button class="${guildMode === 'week' ? 'on' : ''}" data-a="guildMode" data-v="week">Woche</button></div>
-      </div>
+      </div>`}
       ${podium}
     </section>` + raidHtml + (typeof Guild !== 'undefined' ? Guild.chatHtml() : '') + (typeof Duels !== 'undefined' ? Duels.html() : '') + `
     <section class="sys-window">
       <div class="win-title">MITGLIEDER</div>
-      ${list.map((g, i) => `<div class="member ${g.id === user.id ? 'me' : ''}" data-a="member" data-id="${esc(g.id)}">
+      ${(rows => !d2 || rows.length <= 3 ? rows.join('') : rows.slice(0, 3).join('') + `<details class="acc g2-all"><summary><div class="grow"><div class="qn">Alle ${rows.length} Mitglieder</div><div class="qp">Plätze 4 bis ${rows.length}</div></div><svg class="ic chev" viewBox="0 0 24 24"><use href="#i-chev"/></svg></summary>${rows.slice(3).join('')}</details>`)(list.map((g, i) => `<div class="member ${g.id === user.id ? 'me' : ''}" data-a="member" data-id="${esc(g.id)}">
         <span class="gpos ${i === 0 ? 'first' : ''}">${i === 0 ? '👑' : i + 1}</span>
         ${avatarHtml(gAv(g), g.name, 56, (typeof Review !== 'undefined' && Review.roleCls ? Review.roleCls(g.id) : ''))}
         <div class="grow" style="min-width:0">
@@ -470,7 +476,7 @@ const Cloud = (() => {
           ${g.id !== user.id ? `<div class="mact"><button class="btn sm gold" data-a="guildPush" data-id="${esc(g.id)}">Push</button><button class="btn sm" data-a="guildSupport" data-id="${esc(g.id)}">Support</button><button class="btn sm red" data-a="duelNew" data-id="${esc(g.id)}">Duell</button></div>` : ''}
         </div>
         <div class="gxp">${fmt(valOf(g))}<small>XP</small></div>
-      </div>`).join('') || '<p class="empty">Lade Gilde…</p>'}
+      </div>`)) || '<p class="empty">Lade Gilde…</p>'}
       <div class="row mt"><button class="btn sm gold grow" data-a="guildShare">📨 Mitstreiter einladen</button><button class="btn sm ghost" data-a="guildRefresh">⟳ Aktualisieren</button></div>
       <p class="sub center" style="font-size:12px;margin:8px 0 0">💪 Push feuert an · 🤝 Support: deine Wiederholungen zählen bei ihm zur Hälfte</p>
     </section>` + (typeof Guild !== 'undefined' ? Guild.adminHtml() : '') + (typeof Review !== 'undefined' ? Review.teamHtml() : '');
